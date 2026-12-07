@@ -1,0 +1,31 @@
+# 행동노트 (behavior-note)
+
+특수교사가 **별칭**으로 학생의 문제행동을 짧게 적으면 ABC 관찰지로 정리하고, 행동의 기능 **가설**과 대체행동을 제안하며, 월별 보고서를 만드는 교사 전용 웹앱이다.
+
+@AGENTS.md
+
+## 기술 스택
+- Next.js 16 App Router, TypeScript strict, Tailwind CSS 4
+- Supabase(Auth, Postgres, RLS) — 서버에서만 접근한다. 브라우저용 클라이언트를 만들지 않는다.
+- Google Gemini(`@google/genai`) — `src/lib/server/gemini.ts` 한 곳에서만 호출한다.
+- Zod 4, Vitest, PGlite(테스트용 Postgres)
+
+## 명령
+- `npm run dev` / `npm test` / `npm run typecheck` / `npm run lint` / `npm run build`
+- 작업을 마치기 전 위 네 가지 검사를 모두 통과시킨다.
+
+## 반드시 지킬 규칙
+1. **개인정보**: 실명 컬럼·입력칸을 만들지 않는다. 자유 입력은 저장·AI 전송 전에 `guardPrivacy`를 거친다. AI에는 별칭도 보내지 않는다(`maskAlias`). 예시와 테스트는 가상 사례만 쓴다.
+2. **근거**: AI가 문헌이나 전략을 만들게 하지 않는다. `src/lib/knowledge`의 ID만 고르게 하고 서버에서 다시 거른다. 자료 추가는 `/add-evidence` 스킬로 한다.
+3. **표현**: 기능 추론은 항상 "가설"로 쓴다. 진단·처방·단정 표현을 쓰지 않는다. 행동(B)은 관찰 가능한 말로 쓴다. 벌·신체 구속은 추천하지 않는다.
+4. **숫자**: 보고서 숫자는 `computeStats`만 계산한다. AI는 해석 문장만 쓴다.
+5. **AI 장애**: AI가 실패해도 직접 작성, 저장, 통계, 보고서가 동작해야 한다.
+6. **보안**: 키는 `.env.local`과 Vercel 환경변수에만 둔다. `NEXT_PUBLIC_`과 service role 키를 쓰지 않는다. `.env.local`을 읽거나 출력하지 않는다. 새 테이블에는 RLS 정책과 `tests/db.test.ts` 테스트를 함께 추가한다.
+7. **시간**: 달·요일·시간 계산은 `src/lib/time.ts`의 한국 시간 함수를 쓴다.
+
+## 구조
+- `src/app/(app)` 화면, `src/app/api` API, `src/lib` 화면과 서버가 함께 쓰는 규칙, `src/lib/server` 서버 전용
+- `supabase/migrations` DB 스키마. 배포한 뒤에는 기존 파일을 고치지 말고 새 번호로 추가한다.
+
+## 커밋
+`종류: 무엇을 왜` 형식의 한국어. 종류는 feat, fix, docs, test, chore. 개인정보·AI 관련 변경은 커밋 전에 `aba-privacy-reviewer` 에이전트로 검토한다.
