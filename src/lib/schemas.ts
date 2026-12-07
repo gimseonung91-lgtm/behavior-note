@@ -67,7 +67,7 @@ export const recordSchema = z.object({
     strategy_ids: z.array(z.string().refine((id) => !!getStrategy(id), "알 수 없는 전략입니다.")).max(10),
     needs_check: z.array(text(200)).max(5),
     teacher_note: text(1000),
-  }),
+  }).transform((a) => (a.function === "unclear" ? { ...a, confidence: "low" as const } : a)),
   confirmNames,
 });
 export type RecordInput = z.infer<typeof recordSchema>;

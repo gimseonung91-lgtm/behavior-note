@@ -19,6 +19,7 @@ export interface MonthlyStats {
   avgIntensity: number | null;
   avgDuration: number | null;
   byFunction: Record<FunctionKey, number>;
+  recordsByFunction: Record<FunctionKey, number>;
   byTime: { label: string; count: number }[];
   byWeekday: { label: string; count: number }[];
   byWeek: { label: string; count: number }[];
@@ -38,7 +39,9 @@ const mean = (v: number[]) => (v.length ? round1(v.reduce((a, b) => a + b, 0) / 
 
 /** 보고서의 모든 숫자는 여기서 계산한다. AI는 숫자를 만들지 않는다. */
 export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "frequency">[]): MonthlyStats {
-  const byFunction = Object.fromEntries(FUNCTION_KEYS.map((k) => [k, 0])) as Record<FunctionKey, number>;
+  const zero = () => Object.fromEntries(FUNCTION_KEYS.map((k) => [k, 0])) as Record<FunctionKey, number>;
+  const byFunction = zero();
+  const recordsByFunction = zero();
   const byTime = TIME_BANDS.map(([label]) => ({ label, count: 0 }));
   const byWeekday = ["월", "화", "수", "목", "금", "토", "일"].map((label) => ({ label, count: 0 }));
   const byWeek = [1, 2, 3, 4, 5].map((n) => ({ label: `${n}주`, count: 0 }));
@@ -50,6 +53,7 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     const t = toKst(r.occurred_at);
     days.add(t.date);
     byFunction[r.function] += r.frequency;
+    recordsByFunction[r.function] += 1;
     byTime[TIME_BANDS.findIndex(([, a, b]) => t.hour >= a && t.hour < b)].count += r.frequency;
     byWeekday[(t.weekday + 6) % 7].count += r.frequency;
     byWeek[Math.floor((t.day - 1) / 7)].count += r.frequency;
@@ -67,6 +71,7 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     avgIntensity: mean(records.map((r) => r.intensity)),
     avgDuration: mean(records.flatMap((r) => (r.duration_min == null ? [] : [Number(r.duration_min)]))),
     byFunction,
+    recordsByFunction,
     byTime,
     byWeekday,
     byWeek,

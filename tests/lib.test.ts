@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { needsSafetyNotice, refineDraft } from "@/lib/analysis";
-import { FUNCTION_KEYS } from "@/lib/constants";
+import { hasHealthClue, needsSafetyNotice, refineDraft, suggestStrategies } from "@/lib/analysis";
+import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
+import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
 import { DISABILITY_GUIDES, STRATEGIES, strategiesFor } from "@/lib/knowledge/strategies";
 import { templateNarrative } from "@/lib/narrative";
-import { checkPrivacy, maskAlias } from "@/lib/privacy";
+import { checkPrivacy, maskAliases } from "@/lib/privacy";
 import type { AiDraft } from "@/lib/schemas";
 import { computeStats, type StatRecord } from "@/lib/stats";
-import { localInputToIso, monthRange, shiftMonth, toKst } from "@/lib/time";
+import { localInputToIso, monthRange, schoolDayBefore, shiftMonth, toKst } from "@/lib/time";
 
 describe("개인정보 점검", () => {
   it.each(["010-1234-5678", "010 1234 5678", "01012345678", "０１０１２３４５６７８", "02-123-4567"])("전화번호 %s 차단", (v) => {
@@ -17,16 +18,25 @@ describe("개인정보 점검", () => {
     expect(checkPrivacy(v).blocked).toContain("주민등록번호");
   });
   it("이메일 차단", () => expect(checkPrivacy("a.b@school.kr").blocked).toEqual(["이메일"]));
-  it.each(["김철수 학생이 소리를 질렀다", "박서준이가 책상을 밀었다"])("이름 의심 경고: %s", (v) => {
+  it.each(["김철수 학생이 소리를 질렀다", "박서준이가 책상을 밀었다", "김민수가 책상을 쳤다", "김민수는 앉아 있었다", "친구 이서연을 밀었다", "최지우와 다투었다", "가온초등학교 교실에서 울었다"])("이름 의심 경고: %s", (v) => {
     expect(checkPrivacy(v).nameSuspects).toHaveLength(1);
   });
-  it.each(["수학 시간에 학습지를 주자 10분 동안 소리를 질렀다", "담임 선생님이 다가가자 멈췄다", "2026-12-07 10:30 교실에서 3회 때림", "고학년 학생과 부딪힘"])("평범한 문장은 통과: %s", (v) => {
+  it.each(["수학 시간에 학습지를 주자 10분 동안 소리를 질렀다", "담임 선생님이 다가가자 멈췄다", "2026-12-07 10:30 교실에서 3회 때림", "고학년 학생과 부딪힘", "지우개를 던지고 장난감을 잡아당겼다", "도서관을 지나서 화장실로 갔다", "정리하는 시간에 기다리는 것을 어려워했다", "이유는 알 수 없으나 소리를 질렀다"])("평범한 문장은 통과: %s", (v) => {
     expect(checkPrivacy(v)).toEqual({ blocked: [], nameSuspects: [] });
   });
-  it("별칭을 가린다", () => expect(maskAlias("별님이 울었다. 별님은 앉았다", "별님")).toBe("학생이 울었다. 학생은 앉았다"));
+  it("예시 기록과 전략 문구에는 경고가 뜨지 않는다", () => {
+    const texts = [...SAMPLE_STUDENTS.flatMap((s) => [s.alias, ...s.records.flatMap((r) => [r.raw, r.se, r.a, r.b, r.c, r.why, ...r.alt])]), ...Object.values(STRATEGIES).flatMap((s) => [s.title, s.how])];
+    expect(checkPrivacy(...texts)).toEqual({ blocked: [], nameSuspects: [] });
+  });
+  it("별칭을 가린다", () => expect(maskAliases("별님이 울었다. 별 님은 앉았다", "별님")).toBe("학생이 울었다. 학생은 앉았다"));
+  it("줄여 쓴 별칭과 다른 학생의 별칭도 가린다", () => expect(maskAliases("구름이가 바다를 밀었다", "예시-구름", ["예시-바다"])).toBe("학생이가 또래를 밀었다"));
 });
 
 describe("한국 시간", () => {
+  it("예시 날짜가 주말이면 금요일로 옮긴다", () => {
+    const monday = new Date("2026-12-07T03:00:00Z");
+    expect([1, 2, 3, 4].map((n) => schoolDayBefore(n, monday))).toEqual(["2026-12-04", "2026-12-04", "2026-12-04", "2026-12-03"]);
+  });
   it("월말 자정 경계를 한국 날짜로 나눈다", () => {
     expect(toKst("2026-11-30T14:59:00Z").month).toBe("2026-11");
     expect(toKst("2026-11-30T15:00:00Z").month).toBe("2026-12");
@@ -49,23 +59,39 @@ describe("월별 통계", () => {
     expect(s).toMatchObject({ records: 2, incidents: 5, prevIncidents: 7, activeDays: 2, avgIntensity: 1.5, avgDuration: 4 });
     expect(s.byFunction).toMatchObject({ escape: 3, attention: 2 });
     for (const rows of [s.byTime, s.byWeekday, s.byWeek, s.byPlace]) expect(rows.reduce((a, r) => a + r.count, 0)).toBe(5);
-    expect(templateNarrative("2026-12", s)).toContain("지난달 7회보다 2회 줄었습니다");
+    const text = templateNarrative("2026-12", s);
+    expect(text).toContain("지난달 7회보다 2회 줄었습니다");
+    expect(text).toContain("경향으로 보기 어렵습니다");
   });
 });
 
 const draft: AiDraft = { setting_event: "", antecedent: "학습지를 줌", behavior: "소리 지름", consequence: "학습지를 치움", place: "", frequency: 1, duration_min: null, intensity: 1, function: "escape", confidence: "high", rationale: "", replacement_behaviors: [{ behavior: "도움 요청", how: "" }], strategy_ids: ["choice", "matched", "made-up"], needs_check: [] };
 
+const five = Array<FunctionKey>(5).fill("escape");
+
 describe("AI 초안 보정", () => {
-  it("없는 전략과 기능에 맞지 않는 전략을 뺀다", () => expect(refineDraft(draft, 5).strategy_ids).toEqual(["choice"]));
-  it("유효한 전략이 없으면 기본 전략을 채운다", () => expect(refineDraft({ ...draft, strategy_ids: ["x"] }, 5).strategy_ids.length).toBeGreaterThan(0));
+  it("없는 전략과 기능에 맞지 않는 전략을 뺀다", () => expect(refineDraft(draft, five).strategy_ids).toEqual(["choice"]));
+  it("유효한 전략이 없으면 기본 전략을 채운다", () => expect(refineDraft({ ...draft, strategy_ids: ["x"] }, five).strategy_ids.length).toBeGreaterThan(0));
   it("기록이 적으면 확신 수준을 낮춘다", () => {
-    expect(refineDraft(draft, 5).confidence).toBe("high");
-    expect(refineDraft(draft, 2).confidence).toBe("medium");
-    expect(refineDraft({ ...draft, consequence: " " }, 5).confidence).toBe("low");
+    expect(refineDraft(draft, five).confidence).toBe("high");
+    expect(refineDraft(draft, ["escape", "escape", "unclear", "attention"]).confidence).toBe("medium");
+    expect(refineDraft({ ...draft, consequence: " " }, five).confidence).toBe("low");
   });
-  it("위험 행동은 규칙으로도 잡는다", () => {
-    expect(needsSafetyNotice({ behavior: "자기 머리를 때림", intensity: 1 })).toBe(true);
-    expect(needsSafetyNotice({ behavior: "자리에 앉지 않음", intensity: 1 })).toBe(false);
+  it.each(["자기 머리를 때림", "또래 얼굴을 주먹으로 침", "의자를 던짐", "발로 참", "친구 팔을 물었다", "머리를 벽에 박음", "손등을 꼬집음", "할퀴었다"])("위험 행동은 규칙으로도 잡는다: %s", (behavior) => {
+    expect(needsSafetyNotice({ behavior, intensity: 1 })).toBe(true);
+  });
+  it("후속결과에 적은 부상도 잡고, 평범한 행동은 잡지 않는다", () => {
+    expect(needsSafetyNotice({ behavior: "밀어냄", consequence: "또래가 다침", intensity: 1 })).toBe(true);
+    for (const behavior of ["자리에 앉지 않음", "교사에게 여러 번 물음", "연필을 바닥에 떨어뜨림", "손바닥으로 책상을 침"]) expect(needsSafetyNotice({ behavior, intensity: 1 })).toBe(false);
+  });
+  it.each(["귀를 만지며 움", "배가 아프다고 함", "약이 바뀜", "전날 잠을 적게 잠"])("건강 단서가 있으면 건강 확인을 먼저 추천한다: %s", (setting_event) => {
+    expect(hasHealthClue({ behavior: "울음", setting_event })).toBe(true);
+    const ids = refineDraft({ ...draft, setting_event, strategy_ids: ["dra", "choice"] }, five).strategy_ids;
+    expect(ids).toEqual(["health", "choice"]);
+  });
+  it("건강 단서가 없으면 추천을 바꾸지 않는다", () => {
+    expect(hasHealthClue({ behavior: "두 손으로 귀를 막음" })).toBe(false);
+    expect(suggestStrategies("escape", ["dra"], false)).toEqual(["dra"]);
   });
 });
 

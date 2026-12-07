@@ -48,7 +48,7 @@ export function guardPrivacy(confirmed: boolean, ...texts: (string | null | unde
   const { blocked, nameSuspects } = checkPrivacy(...texts);
   if (blocked.length) throw new ApiError(422, `${blocked.join(", ")}로 보이는 내용이 있어 중단했습니다. 지운 뒤 다시 시도해 주세요.`, { code: "privacy_blocked" });
   if (nameSuspects.length && !confirmed)
-    throw new ApiError(409, `이름일 수 있는 낱말이 있습니다: ${nameSuspects.join(", ")}`, { code: "name_suspect", names: nameSuspects });
+    throw new ApiError(409, `이름이나 학교명일 수 있는 낱말이 있습니다: ${nameSuspects.join(", ")}`, { code: "name_suspect", names: nameSuspects });
 }
 
 /** DB 오류를 사용자용 문장으로 바꾼다. */

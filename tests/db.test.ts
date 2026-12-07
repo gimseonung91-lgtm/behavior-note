@@ -1,6 +1,6 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createDb } from "./db-setup";
+import { createDb } from "./db-setup.mts";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -45,11 +45,13 @@ describe("RLS 와 저장 함수", () => {
     for (const t of ["students", "record_details", "ai_usage"]) await expect(as(null, (tx) => tx.query(`select * from ${t}`))).rejects.toThrow(/permission denied/);
     await expect(as(null, (tx) => tx.query("select consume_ai_quota()"))).rejects.toThrow(/permission denied/);
   });
-  it("수정해도 AI 원본 초안과 출처는 보존된다", async () => {
+  it("AI 초안은 바꿀 수 없고 지울 수만 있다", async () => {
     const id = (await save(A, null, studentA, { ...analysis, source: "ai", ai_draft: { function: "attention" } }))!;
-    expect(await save(A, id, studentA, { ...analysis, function: "tangible" })).toBe(id);
-    const { rows } = await as(A, (tx) => tx.query("select source, ai_draft, function from analyses where record_id = $1", [id]));
-    expect(rows).toEqual([{ source: "ai", ai_draft: { function: "attention" }, function: "tangible" }]);
+    const read = async () => (await as(A, (tx) => tx.query("select source, ai_draft, function from analyses where record_id = $1", [id]))).rows;
+    expect(await save(A, id, studentA, { ...analysis, function: "tangible", ai_draft: { function: "tangible" } })).toBe(id);
+    expect(await read()).toEqual([{ source: "ai", ai_draft: { function: "attention" }, function: "tangible" }]);
+    await save(A, id, studentA, { ...analysis, ai_draft: null });
+    expect(await read()).toEqual([{ source: "ai", ai_draft: null, function: "escape" }]);
   });
   it("분석이 잘못되면 기록도 저장되지 않는다", async () => {
     const count = async () => (await db.query<{ n: number }>("select count(*)::int n from abc_records")).rows[0].n;

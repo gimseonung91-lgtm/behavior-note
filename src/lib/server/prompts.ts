@@ -47,14 +47,16 @@ export const REPORT_SYSTEM = `당신은 특수교사의 월별 행동 보고서 
 - 주어진 통계에 있는 숫자만 쓴다. 새로운 숫자, 비율, 사건, 원인을 만들지 않는다.
 - 기능은 관찰에 근거한 가설로 쓴다. 중재 효과를 단정하지 않는다. 기록 건수가 적으면 해석의 한계를 밝힌다.
 - 학생을 존중하는 말로 쓰고 이름을 쓰지 않는다. 벌이나 신체 구속을 제안하지 않는다.
-- 각 항목을 2~4문장의 한국어 존댓말로 쓴다.`;
+- summary 와 interpretation 은 통계 설명만 2~4문장의 한국어 존댓말로 쓴다. 중재 방법, 문헌, 출처를 쓰지 않는다.
+- strategy_ids 는 아래 목록에서 통계에 나온 기능이 포함된 ID 만 2~4개 고른다. 교사가 이미 선택한 전략을 먼저 고려한다.
+${strategyGuide}`;
 
 export function reportPrompt(student: Pick<Student, "disability" | "school_level">, month: string, s: MonthlyStats) {
   const list = (rows: { label: string; count: number }[]) => rows.filter((r) => r.count).map((r) => `${r.label} ${r.count}회`).join(", ") || "없음";
   return `${month} 통계 (${DISABILITIES[student.disability]}, ${SCHOOL_LEVELS[student.school_level]})
 기록 ${s.records}건, 행동 ${s.incidents}회, 관찰된 날 ${s.activeDays}일, 지난달 ${s.prevIncidents ? `${s.prevIncidents}회` : "기록 없음"}
 평균 강도(1~3) ${s.avgIntensity ?? "없음"}, 평균 지속 시간 ${s.avgDuration == null ? "기록 없음" : `${s.avgDuration}분`}
-기능: ${list(FUNCTION_KEYS.map((k) => ({ label: FUNCTIONS[k].label, count: s.byFunction[k] })))}
+기능: ${FUNCTION_KEYS.filter((k) => s.recordsByFunction[k]).map((k) => `${FUNCTIONS[k].label} ${s.recordsByFunction[k]}건(${s.byFunction[k]}회)`).join(", ")}
 주별: ${list(s.byWeek)}
 시간대: ${list(s.byTime)}
 요일: ${list(s.byWeekday)}

@@ -1,6 +1,6 @@
 import { refineDraft } from "@/lib/analysis";
 import type { FunctionKey } from "@/lib/constants";
-import { maskAlias } from "@/lib/privacy";
+import { maskAliases } from "@/lib/privacy";
 import { aiDraftSchema, analyzeSchema } from "@/lib/schemas";
 import { generate } from "@/lib/server/gemini";
 import { ApiError, dbCheck, guardPrivacy, readJson, route } from "@/lib/server/http";
@@ -16,15 +16,17 @@ export const POST = route(async (req) => {
   const { student_id, text, confirmNames } = await readJson(req, analyzeSchema);
   guardPrivacy(confirmNames, text);
 
-  const { data: students, error } = await supabase.from("students").select("*").eq("id", student_id);
+  const { data: students, error } = await supabase.from("students").select("*");
   dbCheck(error);
-  const student = students?.[0] as Student | undefined;
+  const all = (students ?? []) as Student[];
+  const student = all.find((s) => s.id === student_id);
   if (!student) throw new ApiError(404, "학생을 찾을 수 없습니다.");
 
   const { data: prior, error: priorError } = await supabase.from("record_details").select("function").eq("student_id", student_id).order("occurred_at", { ascending: false }).limit(10);
   dbCheck(priorError);
   const functions = (prior ?? []).map((p) => p.function as FunctionKey);
 
-  const draft = await generate(supabase, { system: ANALYZE_SYSTEM, prompt: analyzePrompt(student, maskAlias(text, student.alias), functions), schema: aiDraftSchema });
-  return { draft: refineDraft(draft, functions.length) };
+  const masked = maskAliases(text, student.alias, all.filter((s) => s !== student).map((s) => s.alias));
+  const draft = await generate(supabase, { system: ANALYZE_SYSTEM, prompt: analyzePrompt(student, masked, functions), schema: aiDraftSchema });
+  return { draft: refineDraft(draft, functions, text) };
 });

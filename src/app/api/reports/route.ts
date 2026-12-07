@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { templateNarrative } from "@/lib/narrative";
+import { strategiesFor } from "@/lib/knowledge/strategies";
+import { FUNCTION_KEYS } from "@/lib/constants";
+import { nextSteps, templateNarrative } from "@/lib/narrative";
 import { reportQuerySchema, reportSaveSchema } from "@/lib/schemas";
 import { generate } from "@/lib/server/gemini";
 import { ApiError, dbCheck, guardPrivacy, readJson, route } from "@/lib/server/http";
@@ -14,7 +16,7 @@ export const maxDuration = 60;
 const narrativeSchema = z.object({
   summary: z.string().min(1).max(1200).describe("이달의 요약"),
   interpretation: z.string().min(1).max(1200).describe("행동의 기능과 발생 상황 해석"),
-  next_steps: z.string().min(1).max(1200).describe("다음 달 지원 방향"),
+  strategy_ids: z.array(z.string()).max(6).describe("다음 달에 쓸 전략 ID"),
 });
 
 async function loadStats(supabase: Supabase, student_id: string, month: string) {
@@ -62,7 +64,9 @@ export const POST = route(async (req) => {
   if (stats.records) {
     try {
       const n = await generate(supabase, { system: REPORT_SYSTEM, prompt: reportPrompt(student, q.month, stats), schema: narrativeSchema });
-      narrative = `[이달의 요약]\n${n.summary}\n\n[행동의 기능과 발생 상황]\n${n.interpretation}\n\n[다음 달 지원 방향]\n${n.next_steps}`;
+      const allowed = FUNCTION_KEYS.filter((k) => stats.recordsByFunction[k]).flatMap((k) => strategiesFor(k) as string[]);
+      const picked = [...new Set(n.strategy_ids)].filter((id) => allowed.includes(id)).slice(0, 4);
+      narrative = `[이달의 요약]\n${n.summary}\n\n[행동의 기능과 발생 상황]\n${n.interpretation}\n\n[다음 달 지원 방향]\n${nextSteps(picked.length ? picked : stats.topStrategies)}`;
       source = "ai";
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;

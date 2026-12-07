@@ -160,6 +160,8 @@ begin
   on conflict (record_id) do update set
     function = excluded.function, confidence = excluded.confidence, rationale = excluded.rationale,
     replacement_behaviors = excluded.replacement_behaviors, strategy_ids = excluded.strategy_ids,
+    -- AI 초안은 바꿀 수 없고, 개인정보가 들어간 경우를 위해 지우기만 할 수 있다.
+    ai_draft = case when excluded.ai_draft is null then null else a.ai_draft end,
     needs_check = excluded.needs_check, teacher_note = excluded.teacher_note, updated_at = now();
   return v_id;
 end $$;
