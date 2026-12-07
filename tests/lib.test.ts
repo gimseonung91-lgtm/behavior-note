@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasHealthClue, needsSafetyNotice, refineDraft, suggestStrategies } from "@/lib/analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
+import { parseSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
 import { DISABILITY_GUIDES, STRATEGIES, strategiesFor } from "@/lib/knowledge/strategies";
@@ -31,6 +32,11 @@ describe("개인정보 점검", () => {
   it("별칭을 가린다", () => expect(maskAliases("별님이 울었다. 별님은 앉았다", "별님")).toBe("학생이 울었다. 학생은 앉았다"));
   it("낱말 중간이나 띄어 쓴 다른 말은 바꾸지 않는다", () => expect(maskAliases("교사 자리로 갔다", "별님", ["사자"])).toBe("교사 자리로 갔다"));
   it("줄여 쓴 별칭과 다른 학생의 별칭도 가린다", () => expect(maskAliases("구름이가 바다를 밀었다. 예시 구름은 앉았다", "예시-구름", ["예시-바다"])).toBe("학생이가 또래를 밀었다. 학생은 앉았다"));
+});
+
+describe("연결 설정", () => {
+  it("붙여 넣을 때 생긴 공백과 뒤쪽 경로를 정리한다", () => expect(parseSupabaseEnv(" https://abc.supabase.co/rest/v1/ ", " k ")).toEqual({ url: "https://abc.supabase.co", key: "k" }));
+  it.each([undefined, "", "abc.supabase.co", "abc", '"https://abc.supabase.co"'])("주소가 아니면 설정 없음으로 본다: %s", (url) => expect(parseSupabaseEnv(url, "k")).toBeNull());
 });
 
 describe("한국 시간", () => {
