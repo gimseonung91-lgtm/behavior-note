@@ -1,0 +1,103 @@
+/**
+ * 계정·키 없이 화면을 점검하기 위한 로컬 대역 서버 (npm run backend:local).
+ * - DB: 실제 마이그레이션을 메모리 속 PGlite(Postgres)에 실행하므로 제약조건과 RLS 는 진짜로 동작한다.
+ * - Supabase Auth/REST: 앱이 쓰는 부분만 흉내 낸다.
+ * - Gemini: 정해진 가짜 답을 준다. AI 품질은 검증하지 않는다. 서술에 "AI장애"가 있으면 503 을 준다.
+ */
+import { createServer, type IncomingMessage } from "node:http";
+import { createDb } from "./db-setup.mts";
+
+const PORT = 54399;
+const USERS = [
+  { id: "00000000-0000-4000-8000-00000000000a", email: "teacher@example.com", password: "local-only" },
+  { id: "00000000-0000-4000-8000-00000000000b", email: "other@example.com", password: "local-only" },
+];
+const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const expires = () => Math.floor(Date.now() / 1000) + 3600;
+const tokenFor = (id: string) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id, role: "authenticated", aud: "authenticated", exp: expires() })}.bG9jYWw`;
+const userOf = (req: IncomingMessage) => {
+  try {
+    const { sub } = JSON.parse(Buffer.from(req.headers.authorization!.split(".")[1], "base64url").toString());
+    return USERS.find((u) => u.id === sub);
+  } catch {
+    return undefined;
+  }
+};
+const publicUser = (u: (typeof USERS)[number]) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() });
+const ident = (s: string) => {
+  if (!/^[a-z_]+$/.test(s)) throw new Error("bad identifier");
+  return `"${s}"`;
+};
+const OPS: Record<string, string> = { eq: "=", gte: ">=", lt: "<" };
+const RESERVED = new Set(["select", "order", "limit", "columns", "on_conflict", "offset"]);
+
+const DRAFT = { setting_event: "", antecedent: "교사가 받아쓰기 시작을 안내함", behavior: "공책을 덮고 책상 밑으로 들어감", consequence: "받아쓰기가 끝나자 스스로 나옴", place: "교실", frequency: 1, duration_min: 5, intensity: 1, function: "escape", confidence: "high", rationale: "(로컬 가짜 응답) 과제 안내 뒤에 나타나고 과제가 끝나자 멈춰 회피 기능일 가능성이 있습니다.", replacement_behaviors: [{ behavior: "'도와주세요' 카드 건네기", how: "카드를 건네면 바로 도와줍니다." }], strategy_ids: ["fct", "choice", "없는전략"], needs_check: ["받아쓰기의 난이도는 어땠나요?"] };
+const NARRATIVE = { summary: "(로컬 가짜 응답) 이달의 요약입니다.", interpretation: "기능은 가설입니다.", strategy_ids: ["fct", "없는전략"] };
+
+const db = await createDb();
+for (const u of USERS) await db.query("insert into auth.users (id, email) values ($1, $2)", [u.id, u.email]);
+
+createServer(async (req, res) => {
+  const url = new URL(req.url!, `http://localhost:${PORT}`);
+  const q = url.searchParams;
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  const raw = Buffer.concat(chunks).toString();
+  const body = raw ? JSON.parse(raw) : null;
+  const send = (status: number, data?: unknown) => {
+    res.writeHead(status, { "Content-Type": "application/json" });
+    res.end(data === undefined ? "" : JSON.stringify(data));
+  };
+
+  if (url.pathname.includes(":generateContent")) {
+    if (raw.includes("AI장애")) return send(503, { error: { code: 503, message: "unavailable", status: "UNAVAILABLE" } });
+    console.log("[gemini 요청]", JSON.stringify(body.contents));
+    const text = JSON.stringify(JSON.stringify(body.contents).includes("<서술>") ? DRAFT : NARRATIVE);
+    return send(200, { candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] });
+  }
+  if (url.pathname === "/auth/v1/token") {
+    const u = USERS.find((x) => x.email === body.email && x.password === body.password);
+    if (!u) return send(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+    return send(200, { access_token: tokenFor(u.id), token_type: "bearer", expires_in: 3600, expires_at: expires(), refresh_token: "local", user: publicUser(u) });
+  }
+  const user = userOf(req);
+  if (url.pathname === "/auth/v1/user") return user ? send(200, publicUser(user)) : send(401, { msg: "invalid" });
+  if (url.pathname === "/auth/v1/logout") return send(204);
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      await tx.query("select set_config('request.jwt.claims', $1, true)", [user ? JSON.stringify({ sub: user.id }) : ""]);
+      await tx.exec(`set local role ${user ? "authenticated" : "anon"}`);
+      const [, , , name, fn] = url.pathname.split("/");
+      const keys = Object.keys(body ?? {});
+      if (name === "rpc") {
+        const args = keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(", ");
+        return (await tx.query<{ v: unknown }>(`select public.${ident(fn)}(${args}) as v`, keys.map((k) => body[k]))).rows[0].v;
+      }
+      const table = `public.${ident(name)}`;
+      const params: unknown[] = [];
+      const bind = (v: unknown) => `$${params.push(v)}`;
+      const where = [...q].filter(([k]) => !RESERVED.has(k)).map(([k, v]) => {
+        const dot = v.indexOf(".");
+        return `${ident(k)} ${OPS[v.slice(0, dot)]} ${bind(v.slice(dot + 1))}`;
+      });
+      const clause = where.length ? ` where ${where.join(" and ")}` : "";
+      if (req.method === "GET") {
+        const [by, dir] = q.get("order")?.split(".") ?? [];
+        const select = q.get("select") ?? "*";
+        const cols = select === "*" ? "*" : select.split(",").map(ident).join(", ");
+        const order = by ? ` order by ${ident(by)} ${dir === "desc" ? "desc" : "asc"}` : "";
+        return (await tx.query(`select ${cols} from ${table}${clause}${order} limit ${Number(q.get("limit") ?? 1000)}`, params)).rows;
+      }
+      if (req.method === "DELETE") return (await tx.query(`delete from ${table}${clause} returning *`, params)).rows;
+      if (req.method === "PATCH") return (await tx.query(`update ${table} set ${keys.map((k) => `${ident(k)} = ${bind(body[k])}`).join(", ")}${clause} returning *`, params)).rows;
+      const conflict = q.get("on_conflict");
+      const upsert = conflict ? ` on conflict (${conflict.split(",").map(ident).join(", ")}) do update set ${keys.map((k) => `${ident(k)} = excluded.${ident(k)}`).join(", ")}` : "";
+      return (await tx.query(`insert into ${table} (${keys.map(ident).join(", ")}) values (${keys.map((k) => bind(body[k])).join(", ")})${upsert} returning *`, params)).rows;
+    });
+    send(200, req.headers.accept?.includes("vnd.pgrst.object") ? (result as unknown[])[0] : result);
+  } catch (e) {
+    const err = e as { code?: string; message: string };
+    send(err.code === "42501" ? 403 : 400, { code: err.code, message: err.message });
+  }
+}).listen(PORT, () => console.log(`로컬 대역 서버: http://localhost:${PORT} (teacher@example.com / local-only)`));

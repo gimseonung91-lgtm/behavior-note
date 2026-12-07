@@ -45,3 +45,4 @@ next-env.d.ts
 *.pdf
 *.docx
 .claude/settings.local.json
+supabase/.temp/
