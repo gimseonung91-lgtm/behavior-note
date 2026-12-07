@@ -11,7 +11,7 @@ export default function Home() {
     <div className="py-4 sm:py-8">
       <h1 className="max-w-2xl text-3xl font-bold leading-snug sm:text-[42px]">짧게 적으면 ABC 관찰지가 됩니다</h1>
       <p className="mt-4 max-w-xl text-lg text-muted">행동노트는 특수교사의 메모를 관찰 기록으로 정리하고, 행동의 기능 가설과 대체행동을 제안합니다. 쌓인 기록은 월별 보고서로 묶입니다.</p>
-      <div className="mt-6 flex flex-wrap gap-3"><Link href="/login" className="btn-primary">로그인하고 시작하기</Link><Link href="/library" className="btn">중재 자료실 보기</Link></div>
+      <div className="mt-6 flex flex-wrap gap-3"><Link href="/signup" className="btn-primary">회원가입</Link><Link href="/login" className="btn">로그인</Link><Link href="/library" className="btn">중재 자료실 보기</Link></div>
 
       <section aria-label="변환 예시" className="sheet mt-10">
         <p className="text-sm font-semibold text-muted">교사의 메모</p>

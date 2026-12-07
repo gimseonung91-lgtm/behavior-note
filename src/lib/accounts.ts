@@ -14,15 +14,25 @@ export const flagsOf = (u: { app_metadata?: Record<string, unknown> }): AccountF
 
 export interface Account extends AccountFlags { id: string; login: string; created_at: string; last_sign_in_at: string | null }
 
-export const createAccountSchema = z.object({
-  login: z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_-]{3,19}$/, "아이디는 영문자로 시작하는 4~20자의 영문·숫자·-·_ 로 만들어 주세요.").refine((v) => !/[0-9]{5}/.test(v), "생일이나 전화번호로 보일 수 있어 숫자를 5개 이상 이어 쓸 수 없습니다."),
-  shared: z.boolean().default(false),
-});
+const loginId = z.string().trim().toLowerCase()
+  .regex(/^[a-z][a-z0-9_-]{3,19}$/, "아이디는 영문자로 시작하는 4~20자의 영문·숫자·-·_ 로 만들어 주세요.")
+  .refine((v) => !/[0-9]{5}/.test(v), "생일이나 전화번호로 보일 수 있어 숫자를 5개 이상 이어 쓸 수 없습니다.")
+  .refine((v) => !/^(admin|root|system|manager|operator|support)/.test(v), "운영자로 오해할 수 있는 아이디는 쓸 수 없습니다.");
+const newPassword = z.string().min(12, "비밀번호는 12자 이상이어야 합니다.").max(72, "비밀번호는 72자 이하여야 합니다.");
+
+export const signupSchema = z.object({
+  login: loginId,
+  password: newPassword,
+  privacy: z.literal(true, "개인정보 안내에 동의해 주세요."),
+  adult: z.literal(true, "만 18세 이상의 교사나 교육 관계자만 가입할 수 있습니다."),
+}).refine((v) => !v.password.toLowerCase().includes(v.login), { message: "비밀번호에 아이디를 넣을 수 없습니다.", path: ["password"] });
+export const withdrawSchema = z.object({ password: z.string().min(1, "비밀번호를 입력해 주세요.").max(200) });
+export const deleteAccountSchema = z.object({ confirm: z.string().trim().min(1, "삭제할 아이디를 입력해 주세요.").max(200) });
 export type AccountAction = z.infer<typeof accountActionSchema>["action"];
-export const accountActionSchema = z.object({ action: z.enum(["reset", "disable", "enable", "share", "unshare"]) });
+export const accountActionSchema = z.object({ action: z.enum(["reset", "disable", "enable"]) });
 export const passwordSchema = z.object({
   current: z.string().min(1, "지금 비밀번호를 입력해 주세요.").max(200),
-  next: z.string().min(12, "새 비밀번호는 12자 이상이어야 합니다.").max(72, "새 비밀번호는 72자 이하여야 합니다."),
+  next: newPassword,
 }).refine((v) => v.current !== v.next, { message: "지금과 다른 비밀번호를 정해 주세요.", path: ["next"] });
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 헷갈리는 0·O·1·l·I·i·o 제외

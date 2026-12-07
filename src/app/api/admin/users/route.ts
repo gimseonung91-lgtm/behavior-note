@@ -1,16 +1,14 @@
-import { createAccountSchema } from "@/lib/accounts";
-import { createAccount, listAccounts, requireAdmin } from "@/lib/server/admin";
-import { guardPrivacy, readJson, route } from "@/lib/server/http";
+import { createDemo, listAccounts, requireAdmin } from "@/lib/server/admin";
+import { route } from "@/lib/server/http";
 
+/** 회원 목록. 학생 기록이나 비밀번호는 포함하지 않는다. */
 export const GET = route(async () => {
   await requireAdmin();
   return { accounts: await listAccounts() };
 });
 
-/** 만든 비밀번호는 이 응답에서 한 번만 돌려주고 어디에도 저장하지 않는다. */
-export const POST = route(async (req) => {
+/** 시연용 계정 만들기. 아이디와 비밀번호를 서버가 정하고 이 응답에서 한 번만 돌려준다. */
+export const POST = route(async () => {
   await requireAdmin();
-  const { login, shared } = await readJson(req, createAccountSchema);
-  guardPrivacy(false, login);
-  return createAccount(login, shared);
+  return createDemo();
 });

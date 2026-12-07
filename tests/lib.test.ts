@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { hasHealthClue, needsSafetyNotice, refineDraft, suggestStrategies } from "@/lib/analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
-import { createAccountSchema, flagsOf, generatePassword, toEmail, toLoginId } from "@/lib/accounts";
+import { flagsOf, generatePassword, signupSchema, toEmail, toLoginId } from "@/lib/accounts";
+import { signupLimit } from "@/lib/server/attempts";
 import { parseSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
@@ -36,11 +37,22 @@ describe("개인정보 점검", () => {
 });
 
 describe("계정", () => {
+  const signup = { login: "bluesky7", password: "long-enough-pass", privacy: true, adult: true };
   it("아이디와 내부 이메일을 서로 바꾼다", () => {
     expect(toLoginId(toEmail("Teacher01 "))).toBe("teacher01");
     expect(toEmail("a@school.example")).toBe("a@school.example");
   });
-  it.each(["김민수", "abc", "1teacher", "teacher 01", "a@b.com", "t01012345678", "kim900101", "x".repeat(21)])("잘못된 아이디 거부: %s", (login) => expect(createAccountSchema.safeParse({ login }).success).toBe(false));
+  it.each(["김민수", "abc", "1teacher", "teacher 01", "a@b.com", "t01012345678", "kim900101", "admin01", "x".repeat(21)])("잘못된 아이디 거부: %s", (login) => expect(signupSchema.safeParse({ ...signup, login }).success).toBe(false));
+  it("동의하지 않거나 비밀번호가 약하면 가입할 수 없다", () => {
+    expect(signupSchema.safeParse(signup).success).toBe(true);
+    for (const bad of [{ privacy: false }, { adult: false }, { password: "short" }, { password: "my-bluesky7-pass" }]) expect(signupSchema.safeParse({ ...signup, ...bad }).success).toBe(false);
+  });
+  it("같은 접속지의 가입 시도는 한 시간에 20번까지", () => {
+    const from = (ip: string) => new Request("http://localhost", { headers: { "x-real-ip": ip } });
+    for (let i = 0; i < 20; i++) signupLimit(from("192.0.2.1"));
+    expect(() => signupLimit(from("192.0.2.1"))).toThrow("가입 시도가 많았습니다");
+    expect(() => signupLimit(from("192.0.2.2"))).not.toThrow();
+  });
   it("비밀번호는 길고 매번 다르다", () => {
     const made = new Set(Array.from({ length: 500 }, () => generatePassword()));
     expect(made.size).toBe(500);

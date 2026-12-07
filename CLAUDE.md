@@ -20,7 +20,7 @@
 3. **표현**: 기능 추론은 항상 "가설"로 쓴다. 진단·처방·단정 표현을 쓰지 않는다. 행동(B)은 관찰 가능한 말로 쓴다. 벌·신체 구속은 추천하지 않는다.
 4. **숫자**: 보고서 숫자는 `computeStats`만 계산한다. AI는 해석 문장만 쓴다.
 5. **AI 장애**: AI가 실패해도 직접 작성, 저장, 통계, 보고서가 동작해야 한다.
-6. **보안**: 키는 `.env.local`과 Vercel 환경변수에만 둔다. `NEXT_PUBLIC_`을 쓰지 않는다. RLS를 우회하는 secret 키는 `src/lib/server/admin.ts`의 계정 관리에만 쓰고 클라이언트를 밖으로 내보내지 않는다. 관리자 API는 매번 `requireAdmin`을 거치고, 권한은 `app_metadata`에서만 읽는다. `.env.local`을 읽거나 출력하지 않는다. 새 테이블에는 RLS 정책과 `tests/db.test.ts` 테스트를 함께 추가한다.
+6. **보안**: 키는 `.env.local`과 Vercel 환경변수에만 둔다. `NEXT_PUBLIC_`을 쓰지 않는다. RLS를 우회하는 secret 키는 `src/lib/server/admin.ts`의 회원가입·회원 관리에만 쓰고 클라이언트를 밖으로 내보내지 않는다. 관리자 API는 매번 `requireAdmin`을 거치고, 권한은 `app_metadata`에서만 읽는다. `.env.local`을 읽거나 출력하지 않는다. 새 테이블에는 RLS 정책과 `tests/db.test.ts` 테스트를 함께 추가한다.
 7. **시간**: 달·요일·시간 계산은 `src/lib/time.ts`의 한국 시간 함수를 쓴다.
 
 ## 구조

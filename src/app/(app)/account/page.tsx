@@ -3,12 +3,13 @@ import { useState } from "react";
 import { ErrorBox, Loading, PageTitle } from "@/components/ui";
 import { api, messageOf, reopen, useApi } from "@/lib/client";
 
-type Me = { login: string; shared: boolean; mustChange: boolean };
+type Me = { login: string; admin: boolean; shared: boolean; mustChange: boolean };
 
 export default function AccountPage() {
   const { data: me, error: loadError, reload } = useApi<Me>("/api/me");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [leaveError, setLeaveError] = useState("");
   if (loadError) return <ErrorBox message={loadError} onRetry={reload} />;
   if (!me) return <Loading />;
 
@@ -27,6 +28,21 @@ export default function AccountPage() {
       setBusy(false);
     }
   };
+  const withdraw = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const password = new FormData(e.currentTarget).get("password");
+    if (!window.confirm("탈퇴하면 학생, 기록, 보고서가 모두 지워지고 되돌릴 수 없습니다. 탈퇴할까요?")) return;
+    setBusy(true);
+    setLeaveError("");
+    try {
+      await api("/api/me", { method: "DELETE", body: { password } });
+      window.alert("탈퇴했습니다. 자료를 모두 지웠습니다.");
+      reopen("/login");
+    } catch (err) {
+      setLeaveError(messageOf(err));
+      setBusy(false);
+    }
+  };
   return (
     <>
       <PageTitle title="내 계정">아이디: {me.login}</PageTitle>
@@ -40,6 +56,15 @@ export default function AccountPage() {
           <label className="block"><span className="label">새 비밀번호 확인</span><input className="field" name="again" type="password" autoComplete="new-password" required /></label>
           <ErrorBox message={error} />
           <button className="btn-primary" disabled={busy}>{busy ? "바꾸는 중…" : "비밀번호 바꾸기"}</button>
+        </form>
+      )}
+      {!me.shared && !me.admin && !me.mustChange && (
+        <form method="post" onSubmit={withdraw} className="sheet mt-5 max-w-md space-y-4">
+          <h2 className="text-xl font-bold">회원 탈퇴</h2>
+          <p className="text-muted">학생, 기록, 보고서가 모두 지워지고 되돌릴 수 없습니다.</p>
+          <label className="block"><span className="label">비밀번호</span><input className="field" name="password" type="password" autoComplete="current-password" required /></label>
+          <ErrorBox message={leaveError} />
+          <button className="btn-danger" disabled={busy}>탈퇴하기</button>
         </form>
       )}
     </>

@@ -12,7 +12,7 @@ import { requireUser } from "./supabase";
 function authAdmin() {
   const env = supabaseEnv();
   const secret = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!env || !secret) throw new ApiError(503, "계정 관리 기능이 아직 설정되지 않았습니다. 서버에 SUPABASE_SECRET_KEY가 필요합니다.", { code: "admin_unconfigured" });
+  if (!env || !secret) throw new ApiError(503, "회원 기능이 아직 설정되지 않았습니다. 관리자에게 문의해 주세요.", { code: "admin_unconfigured" });
   return createClient(env.url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }).auth.admin;
 }
 
@@ -34,31 +34,59 @@ export async function requireAdmin() {
 }
 
 export async function listAccounts(): Promise<Account[]> {
-  const { data, error } = await authAdmin().listUsers({ page: 1, perPage: 1000 });
-  fail(error);
-  return data.users.map(toAccount).sort((a, b) => Number(b.admin) - Number(a.admin) || a.login.localeCompare(b.login));
+  const admin = authAdmin();
+  const users: User[] = [];
+  for (let page = 1, more = true; more; page++) {
+    const { data, error } = await admin.listUsers({ page, perPage: 1000 });
+    fail(error);
+    users.push(...data.users);
+    more = data.users.length === 1000;
+  }
+  return users.map(toAccount).sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
-export async function createAccount(login: string, shared: boolean) {
-  const password = generatePassword();
-  const { error } = await authAdmin().createUser({ email: toEmail(login), password, email_confirm: true, app_metadata: { role: "teacher", shared, must_change_password: !shared } });
+const weak = (error: { code?: string } | null) => {
+  if (error?.code === "weak_password") throw new ApiError(400, "추측하기 쉬운 비밀번호입니다. 다른 비밀번호를 정해 주세요.");
+};
+
+/** 회원가입. 권한은 서버가 정하며 요청 값으로 바꿀 수 없다. */
+export async function createMember(login: string, password: string) {
+  const { error } = await authAdmin().createUser({ email: toEmail(login), password, email_confirm: true, app_metadata: { role: "teacher", agreed_at: new Date().toISOString() } });
+  weak(error);
   fail(error);
+}
+
+/** 여러 사람이 함께 쓸 빈 계정. 회원의 기록이 공유되지 않도록 기존 계정을 바꾸지 않고 항상 새로 만든다. */
+export async function createDemo() {
+  const login = `demo-${generatePassword(6).toLowerCase()}`;
+  const password = generatePassword();
+  fail((await authAdmin().createUser({ email: toEmail(login), password, email_confirm: true, app_metadata: { role: "teacher", shared: true } })).error);
   return { login, password };
+}
+
+/** 관리자가 자신이나 다른 관리자를 잠그거나 지우거나 가로챌 수 없게 한다. */
+async function findMember(admin: ReturnType<typeof authAdmin>, id: string) {
+  const { data, error } = await admin.getUserById(id);
+  fail(error);
+  const target = data.user!;
+  if (flagsOf(target).admin) throw new ApiError(403, "관리자 계정은 여기에서 바꿀 수 없습니다.");
+  return target;
+}
+
+export async function deleteAccount(id: string, confirm: string) {
+  const admin = authAdmin();
+  const target = await findMember(admin, id);
+  if (confirm !== toLoginId(target.email)) throw new ApiError(400, "입력한 아이디가 삭제할 회원과 다릅니다.");
+  fail((await admin.deleteUser(id)).error);
 }
 
 export async function changeAccount(id: string, action: AccountAction) {
   const admin = authAdmin();
-  const { data, error } = await admin.getUserById(id);
-  fail(error);
-  const target = data.user!;
+  const target = await findMember(admin, id);
   const flags = flagsOf(target);
-  // 관리자가 자신이나 다른 관리자를 잠그거나 가로챌 수 없게 한다.
-  if (flags.admin) throw new ApiError(403, "관리자 계정은 여기에서 바꿀 수 없습니다.");
-  if (action === "reset" || action === "share" || action === "unshare") {
-    // 시연용 지정을 바꿀 때도 새 비밀번호를 만들어, 예전 비밀번호를 아는 사람이 계속 쓰지 못하게 한다.
-    const shared = action === "reset" ? flags.shared : action === "share";
+  if (action === "reset") {
     const password = generatePassword();
-    fail((await admin.updateUserById(id, { password, app_metadata: { shared, must_change_password: !shared } })).error);
+    fail((await admin.updateUserById(id, { password, app_metadata: { must_change_password: !flags.shared } })).error);
     return { login: toLoginId(target.email), password };
   }
   const disabled = action === "disable";
@@ -67,9 +95,14 @@ export async function changeAccount(id: string, action: AccountAction) {
   return { login: toLoginId(target.email) };
 }
 
+/** 본인 확인이 끝난 사용자의 계정과 모든 자료를 지운다. */
+export async function deleteOwnAccount(id: string) {
+  fail((await authAdmin().deleteUser(id)).error);
+}
+
 /** 본인 확인이 끝난 사용자의 비밀번호를 바꾸고 변경 요구를 함께 푼다. */
 export async function setOwnPassword(id: string, password: string) {
   const { error } = await authAdmin().updateUserById(id, { password, app_metadata: { must_change_password: false } });
-  if (error?.code === "weak_password") throw new ApiError(400, "추측하기 쉬운 비밀번호입니다. 다른 비밀번호를 정해 주세요.");
+  weak(error);
   fail(error);
 }

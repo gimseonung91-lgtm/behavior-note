@@ -27,30 +27,34 @@ npm run dev                  # http://localhost:3000
 ```
 
 1. [Supabase](https://supabase.com) 프로젝트를 만들고 SQL Editor에서 `supabase/migrations/0001_init.sql`을 한 번 실행합니다.
-2. Authentication > Users에서 교사 계정을 만듭니다(Auto Confirm 선택). 앱에는 회원가입 화면이 없습니다.
-3. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 API 키를 만듭니다.
-4. `.env.local`에 아래 값을 넣습니다. 배포할 때는 Vercel의 Environment Variables에 같은 이름으로 넣습니다.
+2. [Google AI Studio](https://aistudio.google.com/apikey)에서 무료 API 키를 만듭니다.
+3. `.env.local`에 아래 값을 넣습니다. 배포할 때는 Vercel의 Environment Variables에 같은 이름으로 넣습니다.
 
 | 이름 | 값 |
 |---|---|
 | `SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `SUPABASE_ANON_KEY` | Supabase anon(publishable) 키 |
 | `GEMINI_API_KEY` | Google AI Studio 키 |
-| `SUPABASE_SECRET_KEY` | (선택) Supabase secret 키. 계정 관리 탭과 비밀번호 변경에만 필요 |
+| `SUPABASE_SECRET_KEY` | Supabase secret 키. 회원가입, 비밀번호 변경, 관리자 콘솔에 사용 |
 
-모든 값은 서버에서만 읽습니다. secret 키는 접근 규칙(RLS)을 건너뛰는 가장 강한 키입니다. `src/lib/server/admin.ts`의 계정 관리에만 쓰며, Vercel에서는 **Production 환경에만** 넣습니다. 이 키가 없어도 나머지 기능은 동작합니다.
+모든 값은 서버에서만 읽습니다. secret 키는 접근 규칙(RLS)을 건너뛰는 가장 강한 키입니다. `src/lib/server/admin.ts`의 회원가입과 회원 관리에만 쓰며, Vercel에서는 **Production 환경에만** 넣습니다. 이 키가 없으면 새로 가입할 수 없지만 기존 회원은 기록 기능을 그대로 쓸 수 있습니다.
 
-### 관리자 지정
+### 회원가입과 관리자
 
-첫 관리자는 Supabase의 SQL Editor에서 한 번만 지정합니다. 이메일을 본인 계정으로 바꿔 실행한 뒤 다시 로그인하면 "계정 관리" 탭이 보입니다.
+누구나 `/signup`에서 아이디와 비밀번호를 정해 가입합니다. 이름, 이메일, 학교는 받지 않습니다. Supabase의 로그인은 이메일 형식을 쓰므로 안에서는 `아이디@behavior-note.vercel.app`으로 저장하며, 실제 메일함은 없습니다.
+
+Supabase의 Authentication 설정에서 **Allow new users to sign up은 꺼 두세요.** 앱의 회원가입은 서버가 처리하므로 꺼도 동작하고, 앱의 아이디 규칙과 동의를 건너뛴 가입만 막힙니다.
+
+첫 관리자는 앱에서 가입한 뒤 SQL Editor에서 한 번만 지정합니다. `내아이디`만 바꿔 실행하고 앱을 새로고침하면 "관리자 콘솔"이 보입니다.
 
 ```sql
 update auth.users
 set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "admin"}'::jsonb
-where email = '관리자 이메일';
+where email = '내아이디@behavior-note.vercel.app'
+returning email;
 ```
 
-관리자는 교사 계정을 만들고 비밀번호를 재설정하거나 사용을 중지할 수 있습니다. Supabase의 Authentication 설정에서 신규 가입(Allow new users to sign up)은 꺼 두세요.
+관리자는 회원 검색, 비밀번호 재설정, 사용 중지, 탈퇴 처리와 시연용 계정 만들기를 할 수 있습니다. 회원은 "내 계정"에서 직접 탈퇴할 수도 있습니다. 탈퇴하면 그 회원의 학생, 기록, 보고서가 모두 지워집니다.
 
 ### 검사
 

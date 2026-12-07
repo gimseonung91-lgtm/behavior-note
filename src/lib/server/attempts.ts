@@ -20,3 +20,17 @@ export function loginAttempts(req: Request, login: string) {
     clear: () => { fails.delete(key); },
   };
 }
+
+const SIGNUP_WINDOW_MS = 60 * 60_000;
+const MAX_SIGNUPS = 20;
+const signups = new Map<string, number[]>();
+
+/** 계정을 대량으로 만들어 무료 AI 한도를 쓰지 못하게 같은 접속지의 가입 시도를 한 시간에 20번으로 줄인다. 동시에 보내도 넘지 못하게 먼저 센다. */
+export function signupLimit(req: Request) {
+  const now = Date.now();
+  for (const [k, times] of signups) if (times.every((t) => t < now - SIGNUP_WINDOW_MS)) signups.delete(k);
+  const key = req.headers.get("x-real-ip") ?? "local";
+  const recent = (signups.get(key) ?? []).filter((t) => t >= now - SIGNUP_WINDOW_MS);
+  if (recent.length >= MAX_SIGNUPS) throw new ApiError(429, "이 인터넷 주소에서 가입 시도가 많았습니다. 한 시간 뒤에 다시 시도해 주세요.");
+  signups.set(key, [...recent, now]);
+}

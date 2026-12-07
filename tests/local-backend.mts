@@ -9,12 +9,13 @@ import { createDb } from "./db-setup.mts";
 
 const PORT = 54399;
 const SECRET = "local-secret"; // 로컬 대역 전용 값. 실제 키가 아니다.
-interface LocalUser { id: string; email: string; password: string; app_metadata?: Record<string, unknown>; banned?: boolean; last_sign_in_at?: string }
+interface LocalUser { id: string; email: string; password: string; app_metadata?: Record<string, unknown>; banned?: boolean; created_at?: string; last_sign_in_at?: string }
 const USERS: LocalUser[] = [
   { id: "00000000-0000-4000-8000-00000000000a", email: "teacher@example.com", password: "local-only" },
   { id: "00000000-0000-4000-8000-00000000000b", email: "other@example.com", password: "local-only" },
   { id: "00000000-0000-4000-8000-00000000000c", email: "admin@example.com", password: "local-only", app_metadata: { role: "admin" } },
 ];
+const STARTED = new Date().toISOString();
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const expires = () => Math.floor(Date.now() / 1000) + 3600;
 const tokenFor = (id: string) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id, role: "authenticated", aud: "authenticated", exp: expires() })}.bG9jYWw`;
@@ -26,7 +27,7 @@ const userOf = (req: IncomingMessage) => {
     return undefined;
   }
 };
-const publicUser = (u: (typeof USERS)[number]) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: u.app_metadata ?? {}, user_metadata: {}, last_sign_in_at: u.last_sign_in_at, created_at: new Date().toISOString() });
+const publicUser = (u: (typeof USERS)[number]) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: u.app_metadata ?? {}, user_metadata: {}, last_sign_in_at: u.last_sign_in_at, created_at: u.created_at ?? STARTED });
 const ident = (s: string) => {
   if (!/^[a-z_]+$/.test(s)) throw new Error("bad identifier");
   return `"${s}"`;
@@ -71,13 +72,18 @@ createServer(async (req, res) => {
     if (!id && req.method === "GET") return send(200, { users: USERS.map(publicUser), aud: "authenticated" });
     if (!id) {
       if (USERS.some((u) => u.email === body.email)) return send(422, { code: 422, error_code: "email_exists", msg: "exists" });
-      const made: LocalUser = { id: crypto.randomUUID(), email: body.email, password: body.password, app_metadata: body.app_metadata };
+      const made: LocalUser = { id: crypto.randomUUID(), email: body.email, password: body.password, app_metadata: body.app_metadata, created_at: new Date().toISOString() };
       USERS.push(made);
       await db.query("insert into auth.users (id, email) values ($1, $2)", [made.id, made.email]);
       return send(200, publicUser(made));
     }
     const target = USERS.find((u) => u.id === id);
     if (!target) return send(404, { code: 404, error_code: "user_not_found", msg: "not found" });
+    if (req.method === "DELETE") {
+      USERS.splice(USERS.indexOf(target), 1);
+      await db.query("delete from auth.users where id = $1", [id]);
+      return send(200, {});
+    }
     if (req.method === "PUT") {
       if (body.password) target.password = body.password;
       if (body.ban_duration) target.banned = body.ban_duration !== "none";
