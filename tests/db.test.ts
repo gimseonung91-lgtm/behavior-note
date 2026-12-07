@@ -1,0 +1,71 @@
+import type { PGlite, Transaction } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createDb } from "./db-setup";
+
+const A = "00000000-0000-4000-8000-00000000000a";
+const B = "00000000-0000-4000-8000-00000000000b";
+let db: PGlite;
+let studentA: string;
+let recordA: string;
+
+const as = <T>(user: string | null, fn: (tx: Transaction) => Promise<T>) =>
+  db.transaction(async (tx) => {
+    await tx.query("select set_config('request.jwt.claims', $1, true)", [user ? JSON.stringify({ sub: user }) : ""]);
+    await tx.exec(`set local role ${user ? "authenticated" : "anon"}`);
+    return fn(tx);
+  });
+
+const record = (student_id: string) => ({ student_id, occurred_at: "2026-12-07T01:00:00Z", place: "교실", raw_text: "", setting_event: "", antecedent: "학습지", behavior: "소리", consequence: "치움", frequency: 2, duration_min: null, intensity: 1 });
+const analysis = { source: "manual", ai_draft: null, function: "escape", confidence: "low", rationale: "", replacement_behaviors: [{ behavior: "요청", how: "" }], strategy_ids: ["choice", "fct"], needs_check: [], teacher_note: "" };
+const save = (user: string, id: string | null, student: string, a: object = analysis) =>
+  as(user, async (tx) => (await tx.query<{ id: string | null }>("select public.save_record($1, $2, $3) as id", [id, record(student), a])).rows[0].id);
+
+beforeAll(async () => {
+  db = await createDb();
+  await db.query("insert into auth.users (id) values ($1), ($2)", [A, B]);
+  studentA = await as(A, async (tx) => (await tx.query<{ id: string }>("insert into students (alias, disability, school_level, communication) values ('별님', 'asd', 'elementary', 'aac') returning id")).rows[0].id);
+  recordA = (await save(A, null, studentA))!;
+});
+
+describe("RLS 와 저장 함수", () => {
+  it("본인은 기록과 분석을 함께 읽는다", async () => {
+    const { rows } = await as(A, (tx) => tx.query("select alias, function, strategy_ids, ai_draft from record_details"));
+    expect(rows).toEqual([{ alias: "별님", function: "escape", strategy_ids: ["choice", "fct"], ai_draft: null }]);
+  });
+  it("다른 교사는 읽거나 고치거나 지울 수 없다", async () => {
+    for (const t of ["students", "abc_records", "analyses", "record_details"])
+      expect((await as(B, (tx) => tx.query(`select * from ${t}`))).rows).toHaveLength(0);
+    expect(await save(B, recordA, studentA).catch(() => null)).toBeNull();
+    expect((await as(B, (tx) => tx.query("delete from students returning id"))).rows).toHaveLength(0);
+  });
+  it("다른 교사의 학생에게 기록을 붙일 수 없다", async () => {
+    await expect(save(B, null, studentA)).rejects.toThrow();
+  });
+  it("로그인하지 않으면 접근이 거부된다", async () => {
+    for (const t of ["students", "record_details", "ai_usage"]) await expect(as(null, (tx) => tx.query(`select * from ${t}`))).rejects.toThrow(/permission denied/);
+    await expect(as(null, (tx) => tx.query("select consume_ai_quota()"))).rejects.toThrow(/permission denied/);
+  });
+  it("수정해도 AI 원본 초안과 출처는 보존된다", async () => {
+    const id = (await save(A, null, studentA, { ...analysis, source: "ai", ai_draft: { function: "attention" } }))!;
+    expect(await save(A, id, studentA, { ...analysis, function: "tangible" })).toBe(id);
+    const { rows } = await as(A, (tx) => tx.query("select source, ai_draft, function from analyses where record_id = $1", [id]));
+    expect(rows).toEqual([{ source: "ai", ai_draft: { function: "attention" }, function: "tangible" }]);
+  });
+  it("분석이 잘못되면 기록도 저장되지 않는다", async () => {
+    const count = async () => (await db.query<{ n: number }>("select count(*)::int n from abc_records")).rows[0].n;
+    const before = await count();
+    await expect(save(A, null, studentA, { ...analysis, function: "wrong" })).rejects.toThrow();
+    expect(await count()).toBe(before);
+  });
+  it("AI 한도는 30회까지이고 사용자가 직접 되돌릴 수 없다", async () => {
+    const results: boolean[] = [];
+    for (let i = 0; i < 32; i++) results.push(await as(A, async (tx) => (await tx.query<{ ok: boolean }>("select consume_ai_quota() ok")).rows[0].ok));
+    expect(results.filter(Boolean)).toHaveLength(30);
+    expect(results.slice(30)).toEqual([false, false]);
+    await expect(as(A, (tx) => tx.query("update ai_usage set calls = 0"))).rejects.toThrow(/permission denied/);
+  });
+  it("학생을 지우면 기록·분석도 함께 지워진다", async () => {
+    await as(A, (tx) => tx.query("delete from students"));
+    expect((await db.query("select 1 from abc_records union all select 1 from analyses")).rows).toHaveLength(0);
+  });
+});
