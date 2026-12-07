@@ -42,6 +42,18 @@ export const SOURCES = {
     checked: "원문",
     finding: "정서·행동장애 학생 2명에게 기능평가 기반 자기관리 중재를 적용해 문제행동이 줄었다고 보고했다(소수 사례 연구).",
   },
+  wwcFba2016: {
+    citation: "What Works Clearinghouse (2016). Functional Behavioral Assessment-based Interventions. 미국 교육부 중재 보고서 (ERIC ED572042).",
+    url: "https://ies.ed.gov/ncee/wwc/InterventionReport/667",
+    checked: "요약 페이지",
+    finding: "정서장애가 있거나 위험이 있는 5~18세 39명이 참여한 단일대상 연구 17편을 검토해, 기능평가 기반 중재가 문제행동과 수업 참여에 '잠재적으로 긍정적'이라고 평가했다. 중재 내용은 학생마다 달랐고, 사회·정서 발달은 근거 기준에 미치지 못했다.",
+  },
+  sutherland2020: {
+    citation: "Sutherland, K. S., Conroy, M. A., McLeod, B. D., Granger, K., Broda, M., & Kunemund, R. (2020). Preliminary study of the effects of BEST in CLASS–Elementary on outcomes of elementary students with problem behavior. Journal of Positive Behavior Interventions, 22(4), 220–233.",
+    url: "https://eric.ed.gov/?id=ED608945",
+    checked: "초록",
+    finding: "정서·행동장애 위험이 있는 유치원~초등 3학년 학생 45명과 교사 26명의 무작위 통제 연구에서, 교사가 실행한 중재 뒤 교사가 보고한 문제행동이 줄고 교사와 학생의 친밀감이 높아졌다. 학업 성취와 전반적인 교실의 질에는 효과가 없었다(한 교육구의 예비 연구).",
+  },
   gaastra2016: {
     citation: "Gaastra, G. F., Groen, Y., Tucha, L., & Tucha, O. (2016). The effects of classroom interventions on off-task and disruptive classroom behavior in children with symptoms of ADHD: A meta-analytic review. PLoS ONE, 11(2), e0148841.",
     url: "https://doi.org/10.1371/journal.pone.0148841",
