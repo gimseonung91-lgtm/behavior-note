@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ErrorBox, Loading, PageTitle, Select } from "@/components/ui";
+import { ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { api, messageOf, useApi } from "@/lib/client";
 import { COMMUNICATIONS, DISABILITIES, SCHOOL_LEVELS } from "@/lib/constants";
 import type { Student } from "@/lib/types";
@@ -76,6 +76,7 @@ export default function StudentsPage() {
   return (
     <>
       <PageTitle title="학생" action={<button className="btn-primary" onClick={() => setEditing("new")}>학생 추가</button>}>별칭으로 학생을 구분합니다. 실명은 입력하지 않습니다.</PageTitle>
+      <div className="mb-5"><PrivacyNotice /></div>
       {editing && <StudentForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? EMPTY : toForm(editing)} onSave={save} onCancel={() => setEditing(null)} />}
       <div className="space-y-3"><ErrorBox message={error} onRetry={reload} /><ErrorBox message={actionError} /></div>
       {loading && <Loading />}

@@ -8,9 +8,12 @@ import { createServer, type IncomingMessage } from "node:http";
 import { createDb } from "./db-setup.mts";
 
 const PORT = 54399;
-const USERS = [
+const SECRET = "local-secret"; // 로컬 대역 전용 값. 실제 키가 아니다.
+interface LocalUser { id: string; email: string; password: string; app_metadata?: Record<string, unknown>; banned?: boolean; last_sign_in_at?: string }
+const USERS: LocalUser[] = [
   { id: "00000000-0000-4000-8000-00000000000a", email: "teacher@example.com", password: "local-only" },
   { id: "00000000-0000-4000-8000-00000000000b", email: "other@example.com", password: "local-only" },
+  { id: "00000000-0000-4000-8000-00000000000c", email: "admin@example.com", password: "local-only", app_metadata: { role: "admin" } },
 ];
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const expires = () => Math.floor(Date.now() / 1000) + 3600;
@@ -23,7 +26,7 @@ const userOf = (req: IncomingMessage) => {
     return undefined;
   }
 };
-const publicUser = (u: (typeof USERS)[number]) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() });
+const publicUser = (u: (typeof USERS)[number]) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: u.app_metadata ?? {}, user_metadata: {}, last_sign_in_at: u.last_sign_in_at, created_at: new Date().toISOString() });
 const ident = (s: string) => {
   if (!/^[a-z_]+$/.test(s)) throw new Error("bad identifier");
   return `"${s}"`;
@@ -58,7 +61,29 @@ createServer(async (req, res) => {
   if (url.pathname === "/auth/v1/token") {
     const u = USERS.find((x) => x.email === body.email && x.password === body.password);
     if (!u) return send(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+    if (u.banned) return send(400, { code: 400, error_code: "user_banned", msg: "User is banned" });
+    u.last_sign_in_at = new Date().toISOString();
     return send(200, { access_token: tokenFor(u.id), token_type: "bearer", expires_in: 3600, expires_at: expires(), refresh_token: "local", user: publicUser(u) });
+  }
+  if (url.pathname.startsWith("/auth/v1/admin/users")) {
+    if (req.headers.authorization !== `Bearer ${SECRET}`) return send(403, { error_code: "not_admin", msg: "User not allowed" });
+    const id = url.pathname.split("/")[5];
+    if (!id && req.method === "GET") return send(200, { users: USERS.map(publicUser), aud: "authenticated" });
+    if (!id) {
+      if (USERS.some((u) => u.email === body.email)) return send(422, { code: 422, error_code: "email_exists", msg: "exists" });
+      const made: LocalUser = { id: crypto.randomUUID(), email: body.email, password: body.password, app_metadata: body.app_metadata };
+      USERS.push(made);
+      await db.query("insert into auth.users (id, email) values ($1, $2)", [made.id, made.email]);
+      return send(200, publicUser(made));
+    }
+    const target = USERS.find((u) => u.id === id);
+    if (!target) return send(404, { code: 404, error_code: "user_not_found", msg: "not found" });
+    if (req.method === "PUT") {
+      if (body.password) target.password = body.password;
+      if (body.ban_duration) target.banned = body.ban_duration !== "none";
+      target.app_metadata = { ...target.app_metadata, ...body.app_metadata };
+    }
+    return send(200, publicUser(target));
   }
   const user = userOf(req);
   if (url.pathname === "/auth/v1/user") return user ? send(200, publicUser(user)) : send(401, { msg: "invalid" });

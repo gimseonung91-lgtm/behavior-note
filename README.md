@@ -36,8 +36,21 @@ npm run dev                  # http://localhost:3000
 | `SUPABASE_URL` | Supabase 프로젝트 주소 |
 | `SUPABASE_ANON_KEY` | Supabase anon(publishable) 키 |
 | `GEMINI_API_KEY` | Google AI Studio 키 |
+| `SUPABASE_SECRET_KEY` | (선택) Supabase secret 키. 계정 관리 탭과 비밀번호 변경에만 필요 |
 
-모든 값은 서버에서만 읽습니다. service role 키는 쓰지 않습니다.
+모든 값은 서버에서만 읽습니다. secret 키는 접근 규칙(RLS)을 건너뛰는 가장 강한 키입니다. `src/lib/server/admin.ts`의 계정 관리에만 쓰며, Vercel에서는 **Production 환경에만** 넣습니다. 이 키가 없어도 나머지 기능은 동작합니다.
+
+### 관리자 지정
+
+첫 관리자는 Supabase의 SQL Editor에서 한 번만 지정합니다. 이메일을 본인 계정으로 바꿔 실행한 뒤 다시 로그인하면 "계정 관리" 탭이 보입니다.
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "admin"}'::jsonb
+where email = '관리자 이메일';
+```
+
+관리자는 교사 계정을 만들고 비밀번호를 재설정하거나 사용을 중지할 수 있습니다. Supabase의 Authentication 설정에서 신규 가입(Allow new users to sign up)은 꺼 두세요.
 
 ### 검사
 
@@ -45,7 +58,7 @@ npm run dev                  # http://localhost:3000
 npm test && npm run typecheck && npm run lint && npm run build
 ```
 
-계정과 키 없이 화면을 보려면 `npm run backend:local`로 대역 서버를 켜고, `SUPABASE_URL`과 `GOOGLE_GEMINI_BASE_URL`을 `http://localhost:54399`로, 두 키를 아무 값으로 두고 실행합니다. 이때 AI 응답은 정해진 가짜 문장입니다.
+계정과 키 없이 화면을 보려면 `npm run backend:local`로 대역 서버를 켜고, `SUPABASE_URL`과 `GOOGLE_GEMINI_BASE_URL`을 `http://localhost:54399`로, `SUPABASE_SECRET_KEY`를 `local-secret`으로, 나머지 키를 아무 값으로 두고 3100번 포트로 실행합니다. `npm run test:e2e`는 이 상태에서 기록 흐름과 계정 권한을 점검합니다. 이때 AI 응답은 정해진 가짜 문장입니다.
 
 ## 사용 기술
 
@@ -62,7 +75,7 @@ npm test && npm run typecheck && npm run lint && npm run build
 - 실명을 적는 칸이 없습니다. 전화번호, 주민등록번호, 이메일 형식이 있으면 저장과 AI 전송을 막습니다.
 - 이름이나 학교명처럼 보이는 낱말은 확인을 요청합니다. 규칙으로 찾는 것이라 **모두 찾아내지는 못합니다.**
 - 등록한 별칭은 AI에 보내기 전에 "학생"이나 "또래"로 바꿉니다.
-- 데이터베이스의 모든 표에 본인 자료만 볼 수 있는 규칙(RLS)을 걸었습니다.
+- 데이터베이스의 모든 표에 본인 자료만 볼 수 있는 규칙(RLS)을 걸었습니다. 다만 관리자가 비밀번호를 재설정하면 그 계정으로 로그인해 기록을 볼 수 있습니다. 재설정된 계정은 다음 로그인 때 비밀번호를 바꿔야 하므로 본인이 알아챌 수 있습니다.
 - 다칠 위험이나 통증을 뜻하는 표현이 있으면 AI 판단과 별개로 안내를 띄웁니다.
 - AI는 `src/lib/knowledge`의 전략 ID만 고르고, 보고서 숫자는 앱이 계산합니다.
 

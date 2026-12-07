@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasHealthClue, needsSafetyNotice, refineDraft, suggestStrategies } from "@/lib/analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
+import { createAccountSchema, flagsOf, generatePassword, toEmail, toLoginId } from "@/lib/accounts";
 import { parseSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
@@ -32,6 +33,23 @@ describe("개인정보 점검", () => {
   it("별칭을 가린다", () => expect(maskAliases("별님이 울었다. 별님은 앉았다", "별님")).toBe("학생이 울었다. 학생은 앉았다"));
   it("낱말 중간이나 띄어 쓴 다른 말은 바꾸지 않는다", () => expect(maskAliases("교사 자리로 갔다", "별님", ["사자"])).toBe("교사 자리로 갔다"));
   it("줄여 쓴 별칭과 다른 학생의 별칭도 가린다", () => expect(maskAliases("구름이가 바다를 밀었다. 예시 구름은 앉았다", "예시-구름", ["예시-바다"])).toBe("학생이가 또래를 밀었다. 학생은 앉았다"));
+});
+
+describe("계정", () => {
+  it("아이디와 내부 이메일을 서로 바꾼다", () => {
+    expect(toLoginId(toEmail("Teacher01 "))).toBe("teacher01");
+    expect(toEmail("a@school.example")).toBe("a@school.example");
+  });
+  it.each(["김민수", "abc", "1teacher", "teacher 01", "a@b.com", "t01012345678", "kim900101", "x".repeat(21)])("잘못된 아이디 거부: %s", (login) => expect(createAccountSchema.safeParse({ login }).success).toBe(false));
+  it("비밀번호는 길고 매번 다르다", () => {
+    const made = new Set(Array.from({ length: 500 }, () => generatePassword()));
+    expect(made.size).toBe(500);
+    for (const p of made) expect(p).toMatch(/^[a-zA-Z2-9]{16}$/);
+  });
+  it("권한은 본인이 고칠 수 있는 user_metadata 에서 읽지 않는다", () => {
+    const forged = { app_metadata: {}, user_metadata: { role: "admin" } };
+    expect(flagsOf(forged).admin).toBe(false);
+  });
 });
 
 describe("연결 설정", () => {

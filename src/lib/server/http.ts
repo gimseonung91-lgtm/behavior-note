@@ -17,6 +17,9 @@ export class ApiError extends Error {
 export function route<C>(handler: (req: Request, ctx: C) => Promise<unknown>) {
   return async (req: Request, ctx: C) => {
     try {
+      // 다른 사이트의 화면이 로그인 쿠키를 빌려 요청하지 못하게 한다(SameSite 쿠키와 이중 방어).
+      const origin = req.headers.get("origin");
+      if (req.method !== "GET" && origin && (!URL.canParse(origin) || new URL(origin).host !== req.headers.get("host"))) throw new ApiError(403, "허용되지 않은 요청입니다.");
       return NextResponse.json((await handler(req, ctx)) ?? { ok: true }, { headers: { "Cache-Control": "no-store" } });
     } catch (e) {
       if (e instanceof ApiError) return NextResponse.json({ error: e.message, ...e.extra }, { status: e.status });

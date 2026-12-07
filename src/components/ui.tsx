@@ -29,3 +29,15 @@ export const Area = ({ label, hint, value, onChange, rows = 3, max = 500, requir
     {hint && <span className="mt-1 block text-sm text-muted">{hint}</span>}
   </label>
 );
+
+/** 입력하는 화면마다 같은 문구로 보여 준다. */
+export const PrivacyNotice = () => (
+  <div role="note" className="notice">
+    <strong>개인정보를 입력하면 유출될 수 있습니다. 개인정보 관리에 반드시 신경 써 주세요.</strong>
+    <ul className="mt-1 list-disc pl-5 text-[15px]">
+      <li>학생·보호자·교사의 이름, 학교명, 연락처, 생년월일, 주소, 진단서 내용을 적지 마세요.</li>
+      <li>실제 학생의 이야기가 아닌 가상 사례만 적으세요.</li>
+      <li>자동 점검은 개인정보를 모두 찾아내지 못합니다. 저장하기 전에 직접 한 번 더 확인하세요.</li>
+    </ul>
+  </div>
+);

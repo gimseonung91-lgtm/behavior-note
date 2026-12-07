@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { RecordEditor } from "@/components/record-editor";
-import { Area, ErrorBox, Loading, PageTitle, Select } from "@/components/ui";
+import { Area, ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { api, messageOf, RequestError, useApi } from "@/lib/client";
 import { emptyValue, fromDraft, type EditorValue } from "@/lib/editor";
 import type { AiDraft } from "@/lib/schemas";
@@ -52,7 +52,8 @@ function NewRecord() {
       <Select label="학생" value={student} options={Object.fromEntries(data.students.map((s) => [s.id, s.alias]))} onChange={setPicked} />
       <Area label="무슨 일이 있었나요?" rows={6} max={1000} required value={text} onChange={setText} hint="행동 직전의 일, 관찰한 행동, 직후의 반응을 함께 적으면 더 잘 정리됩니다." />
       <button type="button" className="min-h-9 cursor-pointer text-sm text-brand underline" onClick={() => setText(EXAMPLE)}>예시 문장 넣기</button>
-      <p className="notice">실제 학생이 아닌 <strong>가상 사례만</strong> 적어 주세요. 입력한 글은 구글의 무료 AI로 보내지며 구글이 서비스 개선에 사용할 수 있습니다.</p>
+      <PrivacyNotice />
+      <p className="text-sm text-muted">입력한 글은 구글의 무료 AI로 보내지며 구글이 서비스 개선에 사용할 수 있습니다.</p>
       <ErrorBox message={error} />
       <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busy}>{busy ? "정리하는 중…" : "AI로 ABC 정리하기"}</button><button type="button" className="btn" disabled={busy} onClick={() => setValue(emptyValue(student, text))}>직접 작성하기</button></div>
       {busy && <p role="status" className="text-muted">AI가 정리하고 있습니다. 길면 50초쯤 걸릴 수 있습니다.</p>}

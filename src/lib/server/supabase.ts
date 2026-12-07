@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { flagsOf } from "../accounts";
 import { supabaseEnv } from "../env";
 import { ApiError } from "./http";
 
@@ -20,10 +21,14 @@ export async function createSupabase() {
   });
 }
 
-export async function requireUser() {
+/** 계정 상태는 매번 인증 서버에서 다시 읽으므로, 사용 중지하면 이미 로그인한 화면도 바로 막힌다. */
+export async function requireUser({ allowMustChange = false } = {}) {
   const supabase = await createSupabase();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new ApiError(401, "로그인이 필요합니다.");
+  const flags = flagsOf(data.user);
+  if (flags.disabled) throw new ApiError(401, "사용이 중지된 계정입니다. 관리자에게 문의해 주세요.");
+  if (flags.mustChange && !allowMustChange) throw new ApiError(403, "먼저 비밀번호를 바꿔 주세요.", { code: "password_change_required" });
   return { supabase, user: data.user };
 }
 export type Supabase = Awaited<ReturnType<typeof createSupabase>>;

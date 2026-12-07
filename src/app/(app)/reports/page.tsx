@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { ErrorBox, Loading, PageTitle, Select } from "@/components/ui";
+import { ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { strategyTitles } from "@/lib/analysis";
 import { api, messageOf, useApi } from "@/lib/client";
 import { DISABILITIES, FUNCTIONS, FUNCTION_KEYS, SCHOOL_LEVELS } from "@/lib/constants";
@@ -105,7 +105,7 @@ function Report({ student, month }: { student: Student; month: string }) {
           {data.stale && <p className="notice no-print mt-3">이 글을 쓴 뒤 기록이 바뀌었습니다. 글을 다시 만들거나 숫자를 확인해 주세요.</p>}
           {data.notice && <p role="status" className="notice no-print mt-3">{data.notice}</p>}
           {draft != null
-            ? <textarea aria-label="종합 의견" className="field mt-3" rows={14} maxLength={5000} value={draft} onChange={(e) => setDraft(e.target.value)} />
+            ? <div className="mt-3 space-y-3"><PrivacyNotice /><textarea aria-label="종합 의견" className="field" rows={14} maxLength={5000} value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
             : report
               ? <p className="mt-3 whitespace-pre-wrap">{report.narrative}</p>
               : <p className="no-print mt-3 text-muted">위 통계를 바탕으로 요약, 해석, 다음 달 지원 방향을 만듭니다. 숫자는 앱이 계산하고 AI는 문장만 씁니다.</p>}

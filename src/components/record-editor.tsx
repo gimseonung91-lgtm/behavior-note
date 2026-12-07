@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { HealthNotice, SafetyNotice, StrategyItem } from "@/components/evidence";
-import { Area, ErrorBox, Select } from "@/components/ui";
+import { Area, ErrorBox, PrivacyNotice, Select } from "@/components/ui";
 import { DEFAULT_REPLACEMENTS, hasHealthClue, needsSafetyNotice, suggestStrategies } from "@/lib/analysis";
 import { api, messageOf } from "@/lib/client";
 import { CONFIDENCES, FUNCTIONS, INTENSITIES, type FunctionKey } from "@/lib/constants";
@@ -119,6 +119,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
           {initial.analysis.ai_draft && <label className="flex cursor-pointer gap-3"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={!ana.ai_draft} onChange={(e) => a("ai_draft")(e.target.checked ? null : initial.analysis.ai_draft)} /><span>비교용으로 남긴 AI 초안도 지우기</span></label>}
         </section>
       )}
+      <PrivacyNotice />
       <ErrorBox message={error} />
       <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busy}>{busy ? "저장하는 중…" : "확인하고 저장"}</button><button type="button" className="btn" onClick={onCancel}>취소</button></div>
     </form>

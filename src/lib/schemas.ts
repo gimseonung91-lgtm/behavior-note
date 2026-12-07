@@ -6,7 +6,7 @@ const text = (max: number) => z.string().trim().max(max, `${max}자 이하로 �
 const required = (max: number, name: string) => text(max).min(1, `${name} 입력해 주세요.`);
 const confirmNames = z.boolean().default(false);
 
-export const loginSchema = z.object({ email: z.email("이메일 형식을 확인해 주세요."), password: z.string().min(1, "비밀번호를 입력해 주세요.").max(200) });
+export const loginSchema = z.object({ login: z.string().trim().min(1, "아이디를 입력해 주세요.").max(200), password: z.string().min(1, "비밀번호를 입력해 주세요.").max(200) });
 
 export const studentSchema = z.object({
   alias: required(20, "별칭을"),
