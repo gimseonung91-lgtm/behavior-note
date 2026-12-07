@@ -1,0 +1,70 @@
+/** 실제로 열어 확인한 자료만 넣는다. checked 는 어디까지 읽었는지를 뜻한다. */
+export interface Source {
+  citation: string;
+  url?: string;
+  checked: "원문" | "초록" | "요약 페이지";
+  finding: string;
+}
+
+export const SOURCES = {
+  guidebook: {
+    citation: "부산대학교 교육발전연구소 (2017). 자폐성장애 특수학교(급) 가이드북 개발. 인천광역시교육청 용역 연구.",
+    checked: "원문",
+    finding: "행동기능설문지(QABF)의 다섯 기능(54~58쪽)과 기능별 예방·반응 전략(표 Ⅲ-37, 198~199쪽), PECS·EMT·자기관리 등 교수 방법을 제시한다.",
+  },
+  heath2015: {
+    citation: "Heath, A. K., Ganz, J. B., et al. (2015). A meta-analytic review of functional communication training across mode of communication, age, and disability. Review Journal of Autism and Developmental Disorders, 2(2), 155–166.",
+    url: "https://apps.asha.org/EvidenceMaps/Articles/ArticleSummary/076ba697-b5f4-494e-98a8-e48e74e31c61",
+    checked: "요약 페이지",
+    finding: "기능적 의사소통 훈련의 도전행동 감소 효과가 지적장애에서 중간 수준(IRD 0.64), 자폐성장애에서 큰 수준(IRD 0.79)이었다.",
+  },
+  tiger2008: {
+    citation: "Tiger, J. H., Hanley, G. P., & Bruzek, J. (2008). Functional communication training: A review and practical guide. Behavior Analysis in Practice, 1(1), 16–23.",
+    url: "https://doi.org/10.1007/BF03391716",
+    checked: "초록",
+    finding: "기능적 의사소통 훈련을 심한 문제행동에 대한 가장 일반적이고 효과적인 중재 가운데 하나로 정리한다.",
+  },
+  carr2009: {
+    citation: "Carr, J. E., Severtson, J. M., & Lepper, T. L. (2009). Noncontingent reinforcement is an empirically supported treatment for problem behavior exhibited by individuals with developmental disabilities. Research in Developmental Disabilities, 30(1), 44–57.",
+    url: "https://doi.org/10.1016/j.ridd.2008.03.002",
+    checked: "초록",
+    finding: "발달장애인의 문제행동에 대한 비유관 강화(고정시간 강화 + 소거 + 간격 늘리기)를 '잘 확립된' 중재로 분류했다.",
+  },
+  pbs2018: {
+    citation: "교사의 긍정적 행동지원이 지적장애 고등학생의 수업 중 문제행동에 미치는 영향 (2018). 특수교육교과교육연구, 11(2), 23–42.",
+    url: "https://scholar.kyobobook.co.kr/article/detail/4050026507434",
+    checked: "초록",
+    finding: "지적장애 고등학생 3명에게 선행사건 중재·대체행동 교수·후속결과 중재를 함께 적용해 문제행동 발생률이 줄고 유지되었다.",
+  },
+  rasheed2012: {
+    citation: "Rasheed, S. A., Fore, C., Jones, A., & Smith, L. (2012). The use of a functional behavioral assessment-based self management intervention for students with emotional/behavioral disorders. JAASEP, Spring–Summer 2012.",
+    url: "https://files.eric.ed.gov/fulltext/EJ1135720.pdf",
+    checked: "원문",
+    finding: "정서·행동장애 학생 2명에게 기능평가 기반 자기관리 중재를 적용해 문제행동이 줄었다고 보고했다(소수 사례 연구).",
+  },
+  gaastra2016: {
+    citation: "Gaastra, G. F., Groen, Y., Tucha, L., & Tucha, O. (2016). The effects of classroom interventions on off-task and disruptive classroom behavior in children with symptoms of ADHD: A meta-analytic review. PLoS ONE, 11(2), e0148841.",
+    url: "https://doi.org/10.1371/journal.pone.0148841",
+    checked: "원문",
+    finding: "교실 중재는 과제 이탈·방해 행동을 줄였다. 단일대상 연구에서는 자기조절 중재의 효과가 컸다. 다만 포함된 연구 대부분의 방법론적 질이 낮았다.",
+  },
+  cdcAdhd: {
+    citation: "CDC. ADHD in the Classroom (2026년 10월 21일 검토판).",
+    url: "https://www.cdc.gov/adhd/treatment/classroom.html",
+    checked: "원문",
+    finding: "보상 체계·일일 알림장, 잦은 긍정적 피드백, 휴식과 움직일 시간을 권한다. 조정(accommodation)의 종류별 효과 근거는 제한적이라고 밝힌다.",
+  },
+  rapp2017: {
+    citation: "Rapp, J. T., Cook, J. L., McHugh, C., & Mann, K. R. (2017). Decreasing stereotypy using NCR and DRO with functionally matched stimulation. Behavior Modification, 41(1), 45–83.",
+    url: "https://doi.org/10.1177/0145445516652370",
+    checked: "초록",
+    finding: "자폐성장애 아동 4명에게 비슷한 감각의 선호 자극을 제공했을 때 상동행동이 줄었다(소수 사례 연구).",
+  },
+  tereshko2023: {
+    citation: "Tereshko, L., Weiss, M. J., Harper, J., & Ross, R. K. (2023). Impact of a training package to improve the effectiveness of descriptive assessment data. Behavior Analysis in Practice, 16(1), 232–250.",
+    url: "https://doi.org/10.1007/s40617-022-00717-5",
+    checked: "초록",
+    finding: "ABC 서술 기록 같은 기술평가는 널리 쓰이지만 타당도가 일정하지 않으며, 기능분석이 더 유용하다는 비교 연구가 있다. 이 앱이 결과를 '가설'로만 표시하는 이유다.",
+  },
+} satisfies Record<string, Source>;
+export type SourceId = keyof typeof SOURCES;
