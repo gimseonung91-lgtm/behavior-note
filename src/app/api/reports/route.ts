@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { strategiesFor } from "@/lib/knowledge/strategies";
 import { FUNCTION_KEYS } from "@/lib/constants";
-import { nextSteps, templateNarrative } from "@/lib/narrative";
+import { limitNote, nextSteps, templateNarrative } from "@/lib/narrative";
 import { reportQuerySchema, reportSaveSchema } from "@/lib/schemas";
 import { generate } from "@/lib/server/gemini";
 import { ApiError, dbCheck, guardPrivacy, readJson, route } from "@/lib/server/http";
@@ -66,7 +66,7 @@ export const POST = route(async (req) => {
       const n = await generate(supabase, { system: REPORT_SYSTEM, prompt: reportPrompt(student, q.month, stats), schema: narrativeSchema });
       const allowed = FUNCTION_KEYS.filter((k) => stats.recordsByFunction[k]).flatMap((k) => strategiesFor(k) as string[]);
       const picked = [...new Set(n.strategy_ids)].filter((id) => allowed.includes(id)).slice(0, 4);
-      narrative = `[이달의 요약]\n${n.summary}\n\n[행동의 기능과 발생 상황]\n${n.interpretation}\n\n[다음 달 지원 방향]\n${nextSteps(picked.length ? picked : stats.topStrategies)}`;
+      narrative = `[이달의 요약]\n${n.summary}\n\n[행동의 기능과 발생 상황]\n${n.interpretation} ${limitNote(stats)}\n\n[다음 달 지원 방향]\n${nextSteps(stats, picked.length ? picked : undefined)}`;
       source = "ai";
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;

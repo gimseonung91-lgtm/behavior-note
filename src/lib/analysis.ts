@@ -2,30 +2,27 @@ import type { FunctionKey } from "./constants";
 import { getStrategy, strategiesFor } from "./knowledge/strategies";
 import type { AiDraft } from "./schemas";
 
-const SAFETY = new RegExp(
-  [
-    "자해|이탈|칼|가위|죽고\\s*싶|뛰어내|목을?\\s*조",
-    "때[리렸려림린릴]|던[지졌져짐진질]|발로\\s*[차찼참찬]|주먹|밀[치쳤쳐침친]|꼬집|할[퀴퀸큄켰]|찌[르름른]|찔렀",
-    "물어뜯|깨[물문]|(?:팔|손|손등|손목|어깨|다리|얼굴|친구|또래|교사)[을를]?\\s*(?:세게\\s*)?[물문]",
-    "머리를?\\s*(?:[가-힣]+에\\s*)?(?:박|때|부딪|찧|치|친|침|쳤)",
-    "피가|출혈|멍이|상처|다[치쳤쳐침친]",
-  ].join("|"),
-);
-const HEALTH = new RegExp(
-  [
-    "아[프파픔픈팠]|통증|두통|복통|치통|생리통|열이\\s*[나났있]|발열|구토|토[했함]|설사|변비|배변|감기|기침",
-    "투약|복용|약[을이]?\\s*(?:바뀌|바뀜|바뀐|바꾸|바꿨|먹|안|못|빠|줄|늘)|발작|경련",
-    "귀를\\s*(?:만지|만짐|잡아당|때)|수면|잠을?\\s*(?:거의\\s*)?(?:못|안|적게|설)",
-  ].join("|"),
-);
+const SAFETY = [
+  /자해|이탈|칼|가위|죽고\s*싶|뛰어내|목을?\s*[조졸]/,
+  /때[리렸려림린릴]|던[지졌져짐진질]|발로\s*[차찼참찬]|주먹|꼬집|할[퀴퀸큄켰]|찌[르름른]|찔렀/,
+  /밀[치쳤쳐침친]|밀어\s*넘|(?:친구|또래|학생|교사|동생|어깨|등)[을를]?\s*(?:세게\s*)?밀[었어]/,
+  /물어뜯|깨[물문]|(?:팔|손|손등|손목|어깨|다리|얼굴|친구|또래|교사)[을를]?\s*(?:세게\s*)?[물문]/,
+  /(?:머리|이마|얼굴|뺨)[를을]?\s*(?:[가-힣]+에\s*)?(?:박|때|부딪|찧|치|친|침|쳤)/,
+  /피가|출혈|멍이|상처|다[치쳤쳐침친]/,
+];
+const HEALTH = [
+  /아[프파픔픈팠]|통증|두통|복통|치통|생리통|열이\s*[나났있]|발열|구토|토[했함]|설사|변비|배변|감기|기침/,
+  /투약|복용|약[을이]?\s*(?:바뀌|바뀜|바뀐|바꾸|바꿨|먹|안|못|빠|줄|늘)|발작|경련/,
+  /귀를\s*(?:만지|만짐|잡아당|때)|수면|(?:못|늦게|적게)\s*[잤잠자]|잠을?\s*(?:거의\s*)?(?:못|안|적게|설)/,
+];
 
-type Observed = { setting_event?: string; antecedent?: string; behavior: string; consequence?: string; raw_text?: string };
-const allText = (r: Observed) => [r.setting_event, r.antecedent, r.behavior, r.consequence, r.raw_text].join("\n");
+export type Observed = { setting_event?: string; antecedent?: string; behavior: string; consequence?: string; raw_text?: string };
+const allText = (r: Partial<Observed>) => [r.setting_event, r.antecedent, r.behavior, r.consequence, r.raw_text].join("\n");
 
 /** 다칠 위험이 있는 사건인지 규칙으로 확인한다. AI 판단에만 맡기지 않는다. */
-export const needsSafetyNotice = (r: Observed & { intensity: number }) => r.intensity >= 3 || SAFETY.test(allText(r));
+export const needsSafetyNotice = (r: Observed & { intensity: number }) => r.intensity >= 3 || SAFETY.some((rule) => rule.test(allText(r)));
 /** 통증·질병·수면·투약 단서가 있는지 확인한다. 추정한 기능과 관계없이 건강 확인을 먼저 안내한다. */
-export const hasHealthClue = (r: Observed) => HEALTH.test(allText(r));
+export const hasHealthClue = (r: Partial<Observed>) => HEALTH.some((rule) => rule.test(allText(r)));
 
 /** 건강 단서가 있으면 건강 확인을 맨 앞에 두고, 행동에 반응하지 않는 절차가 든 DRA 는 기본 추천에서 뺀다. */
 export function suggestStrategies(fn: FunctionKey, picked: string[], healthClue: boolean): string[] {

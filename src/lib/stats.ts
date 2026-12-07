@@ -1,7 +1,8 @@
+import { hasHealthClue, type Observed } from "./analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "./constants";
 import { toKst } from "./time";
 
-export interface StatRecord {
+export interface StatRecord extends Partial<Observed> {
   occurred_at: string;
   place: string;
   frequency: number;
@@ -25,6 +26,8 @@ export interface MonthlyStats {
   byWeek: { label: string; count: number }[];
   byPlace: { label: string; count: number }[];
   topStrategies: string[];
+  /** 통증·질병·수면·투약 단서가 있거나 신체적 불편으로 추정한 기록 수 */
+  healthRecords: number;
 }
 
 const TIME_BANDS: [string, number, number][] = [
@@ -76,6 +79,7 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     byWeekday,
     byWeek,
     byPlace: desc(places).slice(0, 5).map(([label, count]) => ({ label, count })),
+    healthRecords: records.filter((r) => r.function === "physical" || hasHealthClue(r)).length,
     topStrategies: desc(strategies).slice(0, 4).map(([id]) => id),
   };
 }
