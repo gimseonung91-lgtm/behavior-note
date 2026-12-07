@@ -1,69 +1,31 @@
-import Image from "next/image";
+import Link from "next/link";
+
+const STEPS = [
+  ["A 선행사건", "교사가 수학 학습지를 책상에 놓음", "border-ante bg-ante-soft", "text-ante"],
+  ["B 행동", "큰 소리를 내며 손바닥으로 책상을 3회 침", "border-beh bg-beh-soft", "text-beh"],
+  ["C 후속결과", "교사가 학습지를 치우자 행동이 멈춤", "border-cons bg-cons-soft", "text-cons"],
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="py-4 sm:py-8">
+      <h1 className="max-w-2xl text-3xl font-bold leading-snug sm:text-[42px]">짧게 적으면 ABC 관찰지가 됩니다</h1>
+      <p className="mt-4 max-w-xl text-lg text-muted">행동노트는 특수교사의 메모를 관찰 기록으로 정리하고, 행동의 기능 가설과 대체행동을 제안합니다. 쌓인 기록은 월별 보고서로 묶입니다.</p>
+      <div className="mt-6 flex flex-wrap gap-3"><Link href="/login" className="btn-primary">로그인하고 시작하기</Link><Link href="/library" className="btn">중재 자료실 보기</Link></div>
+
+      <section aria-label="변환 예시" className="sheet mt-10">
+        <p className="text-sm font-semibold text-muted">교사의 메모</p>
+        <p className="mt-1 text-lg">“수학 학습지를 주자 소리를 지르며 책상을 세 번 쳤다. 학습지를 치우니 조용해졌다.”</p>
+        <dl className="mt-5 grid gap-3 sm:grid-cols-3">
+          {STEPS.map(([name, text, box, tone]) => <div key={name} className={`rounded-md border-t-4 p-4 ${box}`}><dt className={`font-bold ${tone}`}>{name}</dt><dd className="mt-1">{text}</dd></div>)}
+        </dl>
+        <p className="mt-5"><span className="chip">기능 가설: 회피</span> 과제가 나타난 직후 시작되고 과제가 사라지자 멈췄습니다. 대체행동으로 ‘쉬고 싶어요’ 카드 건네기를 가르쳐 볼 수 있습니다.</p>
+      </section>
+
+      <section className="notice mt-6">
+        <h2 className="font-bold">개인정보를 이렇게 다룹니다</h2>
+        <p className="mt-1">이름을 적는 칸이 없고 별칭만 씁니다. 전화번호·주민등록번호·이메일 형식은 저장과 AI 전송을 막고, 등록한 별칭은 AI에 보내기 전에 ‘학생’이나 ‘또래’로 바꿉니다. 이름처럼 보이는 낱말은 확인을 요청하지만 모두 찾아내지는 못합니다. 무료 AI를 쓰므로 실제 학생의 이야기가 아닌 <strong>가상 사례만</strong> 입력하세요.</p>
+      </section>
     </div>
   );
 }

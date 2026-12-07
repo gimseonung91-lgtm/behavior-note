@@ -1,26 +1,44 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-paper: #f5f6f2;
+  --color-sheet: #ffffff;
+  --color-ink: #1b2a29;
+  --color-muted: #566664;
+  --color-line: #d5dbd5;
+  --color-brand: #1c5a55;
+  --color-brand-dark: #12423e;
+  --color-brand-soft: #e2eeeb;
+  --color-ante: #8a5a00;
+  --color-ante-soft: #fdf1d6;
+  --color-beh: #9c3a22;
+  --color-beh-soft: #fbe7e0;
+  --color-cons: #24508c;
+  --color-cons-soft: #e3ecf8;
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html { color-scheme: light; }
+body { background: var(--color-paper); color: var(--color-ink); word-break: keep-all; overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid #d18b12; outline-offset: 2px; }
+
+@layer components {
+  .sheet { @apply rounded-lg border border-line bg-sheet p-4 sm:p-6; }
+  .field { @apply block w-full rounded-md border border-[#869590] bg-white px-3 py-2.5 text-base; }
+  .label { @apply mb-1.5 block text-sm font-semibold; }
+  .btn, .btn-primary, .btn-danger { @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-4 py-2 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-55; }
+  .btn { @apply border-brand bg-white text-brand hover:bg-brand-soft; }
+  .btn-primary { @apply border-brand bg-brand text-white hover:bg-brand-dark; }
+  .btn-danger { @apply border-beh bg-white text-beh hover:bg-beh-soft; }
+  .chip { @apply inline-block rounded bg-brand-soft px-2 py-0.5 text-[13px] font-semibold text-brand-dark; }
+  .notice { @apply rounded-md border border-[#e3c27a] bg-ante-soft px-4 py-3 text-[15px]; }
+  .alert { @apply rounded-md border border-[#dfa593] bg-beh-soft px-4 py-3 text-[15px]; }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; font-size: 11pt; }
+  .sheet { border: 0; padding: 0; margin-bottom: 14pt; }
+  main { padding: 0 !important; max-width: none !important; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
