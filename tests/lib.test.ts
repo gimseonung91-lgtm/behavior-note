@@ -3,7 +3,7 @@ import { hasHealthClue, needsSafetyNotice, refineDraft, suggestStrategies } from
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
 import { flagsOf, generatePassword, signupSchema, toEmail, toLoginId } from "@/lib/accounts";
 import { signupLimit } from "@/lib/server/attempts";
-import { parseSupabaseEnv } from "@/lib/env";
+import { checkSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
 import { DISABILITY_GUIDES, STRATEGIES, strategiesFor } from "@/lib/knowledge/strategies";
@@ -65,8 +65,20 @@ describe("계정", () => {
 });
 
 describe("연결 설정", () => {
-  it("붙여 넣을 때 생긴 공백과 뒤쪽 경로를 정리한다", () => expect(parseSupabaseEnv(" https://abc.supabase.co/rest/v1/ ", " k ")).toEqual({ url: "https://abc.supabase.co", key: "k" }));
-  it.each([undefined, "", "abc.supabase.co", "abc", '"https://abc.supabase.co"'])("주소가 아니면 설정 없음으로 본다: %s", (url) => expect(parseSupabaseEnv(url, "k")).toBeNull());
+  const ID = "abcdefghijklmnopqrst";
+  const good = `https://${ID}.supabase.co`;
+  const jwt = (role: string) => `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ role }))}.x`;
+  it.each([` ${good}/rest/v1/ `, `"${good}"`, `SUPABASE_URL=${good}`, `${ID}.supabase.co`, ID, `https://supabase.com/dashboard/project/${ID}/settings/api`])("흔한 붙여 넣기 실수를 바로잡는다: %s", (url) => expect(checkSupabaseEnv(url, " k ")).toEqual({ url: good, key: "k" }));
+  it.each([
+    [undefined, "k", "비어"], ["", "k", "비어"], ["sb_publishable_abc", "k", "키가"], [jwt("anon"), "k", "키가"], ["postgresql://u:pw@db.example/x", "k", "직접 연결용"],
+    ["my-project", "k", "https://"], ["https://behavior-note.vercel.app", "k", ".supabase.co"],
+    [good, "", "SUPABASE_ANON_KEY"], [good, "sb_secret_abc", "secret"], [good, jwt("service_role"), "secret"],
+  ])("잘못된 설정의 이유를 값 없이 알린다: %s / %s", (url, key, hint) => {
+    const { problem } = checkSupabaseEnv(url, key);
+    expect(problem).toContain(hint);
+    for (const v of [url, key]) if (v && v.length > 5) expect(problem).not.toContain(v);
+  });
+  it("anon 키는 그대로 받는다", () => expect(checkSupabaseEnv(good, jwt("anon")).problem).toBeUndefined());
 });
 
 describe("한국 시간", () => {
