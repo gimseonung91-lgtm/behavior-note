@@ -207,3 +207,8 @@ describe("대체행동 횟수", () => {
     expect(replacementsFor("attention", Array.from({ length: 5 }, (_, i) => ({ behavior: `행동${i}`, how: "", used: 1 })))).toHaveLength(5);
   });
 });
+
+it("행동을 나타내는 '구기기'를 이름으로 의심하지 않고, '기'로 끝나는 이름은 그대로 찾는다", () => {
+  expect(checkPrivacy("학습지 구기기 대신 카드 건네기").nameSuspects).toEqual([]);
+  expect(checkPrivacy("김민기가 책상을 쳤다").nameSuspects).toEqual(["김민기"]);
+});

@@ -37,7 +37,8 @@ export function checkPrivacy(...texts: (string | null | undefined)[]): PrivacyRe
     for (const [label, rule] of BLOCK_RULES) if (rule.test(text)) blocked.add(label);
     for (const rule of [NAME_BEFORE_TITLE, NAME_WITH_PARTICLE, NAME_WITH_SHORT_PARTICLE, SCHOOL])
       for (const m of text.matchAll(rule)) {
-        if (!NOT_NAMES.has(m[1]) && !/[를을는]$/.test(m[1]) && !VERB_STEMS.has(m[1])) names.add(m[1]);
+        // "기기"로 끝나는 세 글자는 이름이 아니라 "구기기" 같은 행동 표현이다.
+        if (!NOT_NAMES.has(m[1]) && !/(?:[를을는]|기기)$/.test(m[1]) && !VERB_STEMS.has(m[1])) names.add(m[1]);
       }
   }
   return { blocked: [...blocked], nameSuspects: [...names] };
