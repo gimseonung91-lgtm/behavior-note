@@ -70,7 +70,7 @@ export const POST = route(async (req) => {
       source = "ai";
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
-      notice = "AI를 쓸 수 없어 통계를 바탕으로 기본 문장을 만들었습니다.";
+      notice = "AI를 쓸 수 없어 통계를 바탕으로 기본 문장을 만들었습니다. 잠시 후 다시 만들면 AI가 쓸 수 있습니다.";
     }
   }
   return { stats, report: await saveReport(supabase, { ...q, stats, narrative, source }), stale: false, notice };
