@@ -16,6 +16,20 @@
 
 AI가 응답하지 않아도 직접 작성, 저장, 통계, 기본 보고서는 동작합니다.
 
+## 화면
+
+예시 학생과 기록은 모두 지어낸 것입니다.
+
+| 화면 | 캡처 |
+|---|---|
+| 학생 | [01-students.png](docs/screenshots/01-students.png) |
+| 기록하기(AI가 정리한 ABC 관찰지와 기능 가설) | [02-abc.png](docs/screenshots/02-abc.png) |
+| 월별 보고서 | [03-report.png](docs/screenshots/03-report.png) |
+| 휴대전화에서 본 기록 목록 | [04-mobile-records.png](docs/screenshots/04-mobile-records.png) |
+| 관리자 콘솔(실제 회원이 보이지 않도록 로컬 점검용 서버에서 캡처) | [05-admin-local.png](docs/screenshots/05-admin-local.png) |
+
+![월별 보고서](docs/screenshots/03-report.png)
+
 ## 실행 방법
 
 Node.js 24에서 확인했습니다.
@@ -86,8 +100,8 @@ npm test && npm run typecheck && npm run lint && npm run build
 ## 폴더 구조
 
 ```text
-src/app/(app)        로그인 뒤 화면(학생, 기록, 보고서)
-src/app/(public)     로그인, 중재 자료실
+src/app/(app)        로그인 뒤 화면(학생, 기록, 보고서, 내 계정, 관리자 콘솔)
+src/app/(public)     로그인, 회원가입, 중재 자료실
 src/app/api          서버 API
 src/lib              개인정보 점검, 통계, 분석 규칙, 중재 근거
 src/lib/server       DB·AI 연결(서버 전용)
