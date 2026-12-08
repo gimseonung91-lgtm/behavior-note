@@ -110,6 +110,7 @@ function Report({ student, month }: { student: Student; month: string }) {
               ? <p className="mt-3 whitespace-pre-wrap">{report.narrative}</p>
               : <p className="no-print mt-3 text-muted">위 통계를 바탕으로 요약, 해석, 다음 달 지원 방향을 만듭니다. 숫자는 앱이 계산하고 AI는 문장만 씁니다.</p>}
           <div className="no-print mt-4 space-y-3">
+            {draft == null && <p className="text-sm text-muted">AI로 글을 만들면 장애영역·학교급·월별 통계와 선택한 전략이 구글로 전송됩니다. 무료 서비스라 구글이 내용을 검토하거나 개선에 쓸 수 있습니다.</p>}
             <ErrorBox message={actionError} />
             <div className="flex flex-wrap gap-2">
               {draft != null ? (

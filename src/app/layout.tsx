@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Nav />
         <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-9">{children}</main>
         <footer className="no-print border-t border-line px-4 py-5 text-center text-sm text-muted">
-          교사 전용 · 가상 사례만 입력하세요 · 분석은 가설이며 진단이나 전문가 평가를 대신하지 않습니다.
+          교사 전용 · 학생의 이름 등 개인정보를 입력하지 마세요 · 분석은 가설이며 진단이나 전문가 평가를 대신하지 않습니다.
         </footer>
       </body>
     </html>

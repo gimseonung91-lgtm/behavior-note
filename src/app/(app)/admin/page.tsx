@@ -68,7 +68,7 @@ export default function AdminPage() {
     if (window.confirm(question)) void run(() => api(`/api/admin/users/${a.id}`, { method: "POST", body: { action } }));
   };
   const addDemo = () => {
-    if (window.confirm("여러 사람이 함께 쓰는 빈 계정을 만들까요? 과제 채점처럼 계정을 나눠 줄 때 씁니다.")) void run(() => api("/api/admin/users", { method: "POST" }));
+    if (window.confirm("여러 사람이 함께 쓰는 빈 계정을 만들까요? 과제 채점처럼 계정을 나눠 줄 때 쓰고, 지어낸 사례만 적습니다.")) void run(() => api("/api/admin/users", { method: "POST" }));
   };
   const remove = (a: Account) => {
     const confirm = window.prompt(`이 회원의 학생, 기록, 보고서가 모두 지워지고 되돌릴 수 없습니다.\n계속하려면 아이디 '${a.login}'을 그대로 입력하세요.`);

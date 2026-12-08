@@ -36,7 +36,7 @@ export function Nav() {
           ? <div className="ml-auto flex gap-4 text-sm text-muted"><Link href="/account" className="py-3 underline">내 계정</Link><button onClick={logout} className="cursor-pointer py-3 underline">로그아웃</button></div>
           : path !== "/login" && path !== "/signup" && <Link href="/students" className="ml-auto py-3 text-sm text-brand underline">앱 열기</Link>}
       </div>
-      {inApp && shared && <p role="note" className="bg-beh-soft px-4 py-2 text-center text-[15px]"><strong>여러 사람이 함께 쓰는 계정입니다.</strong> 적은 내용을 다른 사람이 보고 고치거나 지울 수 있습니다.</p>}
+      {inApp && shared && <p role="note" className="bg-beh-soft px-4 py-2 text-center text-[15px]"><strong>여러 사람이 함께 쓰는 계정입니다.</strong> 적은 내용을 다른 사람이 보고 고치거나 지울 수 있으니, 이 계정에는 지어낸 사례만 적으세요.</p>}
     </header>
   );
 }

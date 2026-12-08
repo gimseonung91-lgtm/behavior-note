@@ -35,11 +35,11 @@ export function SignupForm() {
           <ul className="mt-1 list-disc space-y-1 pl-5">
             <li>로그인과 회원 관리를 위해 아이디, 암호화한 비밀번호, 가입·동의·마지막 로그인 시각을 저장합니다.</li>
             <li>계정과 기록은 Supabase에 저장하고, 탈퇴하면 지웁니다.</li>
-            <li>AI 정리를 쓰면 적은 글이 Google Gemini로 전송됩니다. 무료 서비스라 구글이 내용을 검토하거나 개선에 쓸 수 있습니다.</li>
+            <li>AI 정리를 쓰면 적은 글과 학생의 장애영역·학교급·의사소통 방식, 최근 기록의 기능이, AI 보고서를 만들면 장애영역·학교급·월별 통계와 선택한 전략이 Google Gemini로 전송됩니다. 무료 서비스라 구글이 내용을 검토하거나 개선에 쓸 수 있습니다. 직접 작성하면 전송하지 않습니다.</li>
             <li>관리자는 회원 목록을 보고 계정을 중지하거나 삭제할 수 있습니다. 비밀번호를 재설정하면 그 계정의 기록도 볼 수 있습니다.</li>
           </ul>
         </section>
-        <label className="flex cursor-pointer gap-3"><input type="checkbox" name="privacy" required className="mt-1 size-5 shrink-0 accent-brand" /><span>위 두 안내를 읽고 동의하며, 개인정보와 실제 학생의 이야기를 입력하지 않겠습니다.</span></label>
+        <label className="flex cursor-pointer gap-3"><input type="checkbox" name="privacy" required className="mt-1 size-5 shrink-0 accent-brand" /><span>위 두 안내를 읽고 동의하며, 학생의 이름 등 누구인지 알 수 있는 개인정보를 입력하지 않겠습니다.</span></label>
         <label className="flex cursor-pointer gap-3"><input type="checkbox" name="adult" required className="mt-1 size-5 shrink-0 accent-brand" /><span>만 18세 이상이며, 학생이 아닌 교사나 교육 관계자입니다.</span></label>
         <p className="text-sm text-muted">이메일을 받지 않아 비밀번호를 스스로 찾을 수 없습니다. 잊으면 관리자에게 재설정을 요청하세요.</p>
         <ErrorBox message={error} />
