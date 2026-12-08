@@ -117,7 +117,7 @@ describe("월별 통계", () => {
   });
 });
 
-const draft: AiDraft = { setting_event: "", antecedent: "학습지를 줌", behavior: "소리 지름", consequence: "학습지를 치움", place: "", frequency: 1, duration_min: null, intensity: 1, function: "escape", confidence: "high", rationale: "", replacement_behaviors: [{ behavior: "도움 요청", how: "" }], strategy_ids: ["choice", "matched", "made-up"], needs_check: [] };
+const draft: AiDraft = { setting_event: "", antecedent: "학습지를 줌", behavior: "소리 지름", consequence: "학습지를 치움", place: "", frequency: 1, duration_min: null, intensity: 1, function: "escape", confidence: "high", rationale: "", replacement_behaviors: [{ behavior: "도움 요청", how: "" }], strategy_ids: ["choice", "matched", "made-up"], strategy_guidance: [], needs_check: [] };
 
 const five = Array<FunctionKey>(5).fill("escape");
 
@@ -161,6 +161,19 @@ describe("AI 초안 보정", () => {
       { strategy_id: "fct", recommendation: "쉬고 싶다는 카드를 책상 위에 준비합니다." },
       { strategy_id: "choice", recommendation: "받아쓰기 전에 두 가지 시작 방법을 제시합니다." },
     ] });
+  });
+  it("교사 선택이 추론한 기능과 하나도 맞지 않으면 기본 추천 전략으로 되돌아간다", () => {
+    const result = refineDraft({ ...draft, strategy_ids: ["choice"] }, [], "", ["observe", "health"]);
+    expect(result.strategy_ids).toEqual(["choice"]);
+  });
+  it("AI가 특정 전략 조언을 빠뜨리면 기본 안내로 표시하고 교사 확인을 요청한다", () => {
+    const result = refineDraft({ ...draft, strategy_ids: ["choice"], strategy_guidance: [] }, [], "");
+    expect(result.strategy_guidance[0]).toMatchObject({ strategy_id: "choice", personalized: false });
+    expect(result.needs_check.some((x) => x.includes("기본 안내가 현재 상황에 맞는지"))).toBe(true);
+  });
+  it("교사가 직접 고른 건강 확인 전략은 안전 단서가 없어도 기능 가설이 보류일 때 유지한다", () => {
+    const result = refineDraft({ ...draft, function: "unclear", strategy_ids: ["health"] }, [], "", ["health"]);
+    expect(result.strategy_ids).toEqual(["health"]);
   });
 });
 

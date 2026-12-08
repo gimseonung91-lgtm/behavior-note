@@ -1,5 +1,5 @@
 import type { COMMUNICATIONS, Confidence, DisabilityKey, FunctionKey, SCHOOL_LEVELS } from "./constants";
-import type { AiDraft } from "./schemas";
+import type { AiDraft, StrategyRecommendation } from "./schemas";
 import type { MonthlyStats } from "./stats";
 
 export interface Student {
@@ -32,6 +32,7 @@ export interface RecordDetail {
   rationale: string;
   replacement_behaviors: { behavior: string; how: string; used?: number | null }[];
   strategy_ids: string[];
+  strategy_recommendations: StrategyRecommendation[];
   needs_check: string[];
   teacher_note: string;
 }

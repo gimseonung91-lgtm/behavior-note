@@ -19,13 +19,32 @@ export const studentSchema = z.object({
 export const analyzeSchema = z.object({
   student_id: z.uuid("학생을 선택해 주세요."),
   text: text(1000).min(10, "상황을 10자 이상 적어 주세요."),
+  context: z.object({
+    setting_event: text(500).default(""),
+    antecedent: text(500).default(""),
+    behavior: text(500).default(""),
+    consequence: text(500).default(""),
+    place: text(40).default(""),
+    frequency: z.number().int().min(1).max(200).optional(),
+    duration_min: z.number().min(0).max(600).nullable().optional(),
+    intensity: z.number().int().min(1).max(3).optional(),
+    strategy_ids: z.array(z.string().max(40)).max(10).default([]),
+  }).optional(),
   confirmNames,
 });
+export type AnalyzeContext = z.infer<typeof analyzeSchema>["context"];
 
 export const replacementSchema = z.object({ behavior: required(200, "대체행동을"), how: text(400),
   /** 이 상황이 시작되어 끝날 때까지 학생이 스스로 쓴 횟수. null 이나 빈 값은 "보지 못함", 0 은 "쓰지 않음"이라 서로 다르다. */
   used: z.number().int("횟수는 정수로 적어 주세요.").min(0).max(200).nullable().optional(),
 });
+
+export const strategyRecommendationSchema = z.object({
+  strategy_id: z.string().refine((id) => !!getStrategy(id), "알 수 없는 전략입니다."),
+  recommendation: required(1000, "상황별 적용 조언을"),
+  personalized: z.boolean().default(false),
+});
+export type StrategyRecommendation = z.infer<typeof strategyRecommendationSchema>;
 
 /** AI 가 돌려줘야 하는 형식. 같은 스키마로 요청하고 다시 검증한다. */
 export const aiDraftSchema = z.object({
@@ -41,7 +60,8 @@ export const aiDraftSchema = z.object({
   confidence: z.enum(keysOf(CONFIDENCES)),
   rationale: z.string().max(1000).describe("A-B-C의 어떤 단서로 추론했는지 2~4문장. 다른 가능성도 한 문장"),
   replacement_behaviors: z.array(z.object({ behavior: z.string().min(1).max(200), how: z.string().max(400) })).min(1).max(3),
-  strategy_ids: z.array(z.string()).max(6),
+  strategy_ids: z.array(z.string()).max(10),
+  strategy_guidance: z.array(z.object({ strategy_id: z.string(), recommendation: z.string().max(1000), personalized: z.boolean().optional() })).max(10),
   needs_check: z.array(z.string().max(200)).max(5).describe("가설 확인에 필요한데 입력에 없는 정보를 묻는 질문"),
 });
 export type AiDraft = z.infer<typeof aiDraftSchema>;
@@ -68,6 +88,7 @@ export const recordSchema = z.object({
     rationale: text(1000),
     replacement_behaviors: z.array(replacementSchema).max(5),
     strategy_ids: z.array(z.string().refine((id) => !!getStrategy(id), "알 수 없는 전략입니다.")).max(10),
+    strategy_recommendations: z.array(strategyRecommendationSchema).max(10).default([]),
     needs_check: z.array(text(200)).max(5),
     teacher_note: text(1000),
   }).transform((a) => (a.function === "unclear" ? { ...a, confidence: "low" as const } : a)),

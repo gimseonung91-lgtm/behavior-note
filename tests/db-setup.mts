@@ -16,5 +16,6 @@ export async function createDb() {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
   `);
   await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../supabase/migrations/0002_contextual_strategy_recommendations.sql", import.meta.url), "utf8"));
   return db;
 }

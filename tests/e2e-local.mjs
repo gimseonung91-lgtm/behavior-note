@@ -22,10 +22,11 @@ r=await call('POST','/api/analyze',{student_id:sid,text:'보호자 010-1234-5678
 r=await call('POST','/api/analyze',{student_id:sid,text:'짧음'});ok('짧은 글 400',r.s===400,r);
 r=await call('POST','/api/analyze',{student_id:sid,text:'AI장애 상황에서 초록이 소리를 질렀다'});ok('AI 장애 503',r.s===503&&r.j.code==='ai_unavailable',r);
 r=await call('POST','/api/analyze',{student_id:sid,text:'초록이 받아쓰기를 하자 책상 밑으로 들어갔다'});ok('AI 초안(전략 걸러짐·확신 하향)',r.s===200&&r.j.draft.confidence==='medium'&&r.j.draft.strategy_ids.join()==='fct,choice',r);
-const d=r.j?.draft;const {setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity,...an}=d;
-const payload={record:{student_id:sid,occurred_at:new Date(Date.now()-3600e3).toISOString(),raw_text:'초록이 받아쓰기',setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity},analysis:{...an,source:'ai',ai_draft:d,teacher_note:'',replacement_behaviors:an.replacement_behaviors.map((x,i)=>({...x,used:i?null:2}))}};
+const d=r.j?.draft;const {setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity,strategy_guidance,...an}=d;
+const payload={record:{student_id:sid,occurred_at:new Date(Date.now()-3600e3).toISOString(),raw_text:'초록이 받아쓰기',setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity},analysis:{...an,source:'ai',ai_draft:d,strategy_recommendations:strategy_guidance,teacher_note:'',replacement_behaviors:an.replacement_behaviors.map((x,i)=>({...x,used:i?null:2}))}};
 r=await call('POST','/api/records',{...payload,record:{...payload.record,antecedent:''}});ok('A 누락 400',r.s===400,r);
 r=await call('POST','/api/records',payload);ok('기록 저장',r.s===200&&r.j.id,r);const rid=r.j?.id;
+r=await call('GET','/api/records/'+rid);ok('상황별 전략 조언 저장',r.j?.record?.strategy_recommendations?.length===2,r);
 r=await call('PUT','/api/records/'+rid,{...payload,analysis:{...payload.analysis,function:'attention',strategy_ids:['ncr']}});ok('기록 수정',r.s===200,r);
 r=await call('GET','/api/records/'+rid);ok('초안 보존',r.j?.record?.function==='attention'&&r.j.record.ai_draft.function==='escape',r);
 const month=new Date(Date.now()+9*3600e3-3600e3).toISOString().slice(0,7);const q=`?student_id=${sid}&month=${month}`;

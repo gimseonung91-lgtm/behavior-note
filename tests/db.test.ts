@@ -61,6 +61,14 @@ describe("RLS 와 저장 함수", () => {
     const updated = await as(A, (tx) => tx.query("select strategy_recommendations from record_details where id = $1", [id]));
     expect(updated.rows).toEqual([{ strategy_recommendations: [{ strategy_id: "choice", recommendation: "두 가지 과제 순서를 먼저 고르게 합니다." }] }]);
   });
+  it("직접 작성한 기록을 AI로 다시 분석하면 출처가 갱신되고 첫 AI 초안을 보존한다", async () => {
+    const id = (await save(A, null, studentA))!;
+    const firstDraft = { function: "escape", rationale: "첫 가설" };
+    await save(A, id, studentA, { ...analysis, source: "ai", ai_draft: firstDraft });
+    await save(A, id, studentA, { ...analysis, source: "ai", ai_draft: { function: "tangible", rationale: "다시 분석한 가설" } });
+    const { rows } = await as(A, (tx) => tx.query("select source, ai_draft from record_details where id = $1", [id]));
+    expect(rows).toEqual([{ source: "ai", ai_draft: firstDraft }]);
+  });
   it("분석이 잘못되면 기록도 저장되지 않는다", async () => {
     const count = async () => (await db.query<{ n: number }>("select count(*)::int n from abc_records")).rows[0].n;
     const before = await count();

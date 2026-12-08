@@ -38,11 +38,28 @@ export function suggestStrategies(fn: FunctionKey, picked: string[], healthClue:
  * - 같은 기능으로 확정한 기록이 3건 미만이면 확신 수준을 '보통'까지만 허용
  * - A 나 C 가 비어 있으면 확신 수준을 '낮음'으로
  */
-export function refineDraft(draft: AiDraft, prior: FunctionKey[], raw_text = ""): AiDraft {
+export function refineDraft(draft: AiDraft, prior: FunctionKey[], raw_text = "", selectedStrategyIds?: string[]): AiDraft {
   let confidence = draft.confidence;
   if (confidence === "high" && prior.filter((f) => f === draft.function).length < 3) confidence = "medium";
   if (!draft.antecedent.trim() || !draft.consequence.trim() || draft.function === "unclear") confidence = "low";
-  return { ...draft, confidence, strategy_ids: suggestStrategies(draft.function, draft.strategy_ids, hasHealthClue({ ...draft, raw_text })) };
+  const healthClue = hasHealthClue({ ...draft, raw_text });
+  const requested = selectedStrategyIds?.length ? selectedStrategyIds : draft.strategy_ids;
+  const allowed = strategiesFor(draft.function) as string[];
+  const selected = [...new Set(requested)].filter((id) => allowed.includes(id) && !(healthClue && id === "dra"));
+  const strategy_ids = selected.length
+    ? [...(healthClue ? ["health"] : []), ...selected.filter((id) => !(healthClue && id === "health"))].slice(0, 10)
+    : suggestStrategies(draft.function, draft.strategy_ids, healthClue);
+  const guidance = new Map(draft.strategy_guidance.map((x) => [x.strategy_id, x.recommendation.trim()]));
+  const strategy_guidance = strategy_ids.map((id) => {
+    const recommendation = guidance.get(id);
+    return {
+      strategy_id: id,
+      recommendation: recommendation || getStrategy(id)?.how || "현재 상황에 맞는 적용 방법을 교사가 구체적으로 정해 주세요.",
+      personalized: !!recommendation,
+    };
+  });
+  const missingGuidance = strategy_guidance.filter((x) => !x.personalized).map((x) => `${getStrategy(x.strategy_id)?.title ?? x.strategy_id} 전략의 기본 안내가 현재 상황에 맞는지 교사가 확인해 주세요.`);
+  return { ...draft, confidence, strategy_ids, strategy_guidance, needs_check: [...draft.needs_check.slice(0, Math.max(0, 5 - missingGuidance.length)), ...missingGuidance].slice(0, 5) };
 }
 
 /** AI 없이 직접 작성할 때 쓰는 기능별 기본 대체행동 */

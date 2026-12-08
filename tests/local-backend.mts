@@ -35,7 +35,7 @@ const ident = (s: string) => {
 const OPS: Record<string, string> = { eq: "=", gte: ">=", lt: "<" };
 const RESERVED = new Set(["select", "order", "limit", "columns", "on_conflict", "offset"]);
 
-const DRAFT = { setting_event: "", antecedent: "교사가 받아쓰기 시작을 안내함", behavior: "공책을 덮고 책상 밑으로 들어감", consequence: "받아쓰기가 끝나자 스스로 나옴", place: "교실", frequency: 1, duration_min: 5, intensity: 1, function: "escape", confidence: "high", rationale: "(로컬 가짜 응답) 과제 안내 뒤에 나타나고 과제가 끝나자 멈춰 회피 기능일 가능성이 있습니다.", replacement_behaviors: [{ behavior: "'도와주세요' 카드 건네기", how: "카드를 건네면 바로 도와줍니다." }], strategy_ids: ["fct", "choice", "없는전략"], needs_check: ["받아쓰기의 난이도는 어땠나요?"] };
+const DRAFT = { setting_event: "", antecedent: "교사가 받아쓰기 시작을 안내함", behavior: "공책을 덮고 책상 밑으로 들어감", consequence: "받아쓰기가 끝나자 스스로 나옴", place: "교실", frequency: 1, duration_min: 5, intensity: 1, function: "escape", confidence: "high", rationale: "(로컬 가짜 응답) 과제 안내 뒤에 나타나고 과제가 끝나자 멈춰 회피 기능일 가능성이 있습니다.", replacement_behaviors: [{ behavior: "'도와주세요' 카드 건네기", how: "카드를 건네면 바로 도와줍니다." }], strategy_ids: ["fct", "choice", "없는전략"], strategy_guidance: [{ strategy_id: "fct", recommendation: "받아쓰기 전에 쉬고 싶다는 카드를 눈에 보이는 곳에 둡니다. 행동이 시작되기 전에 짧게 사용 방법을 알려 주고, 카드를 건네면 약속한 도움을 바로 제공합니다." }, { strategy_id: "choice", recommendation: "받아쓰기 시작 전에 먼저 할 문항이나 필기도구를 두 가지 중 고르게 합니다. 선택한 항목으로 짧은 과제부터 시작하고, 선택이 실제로 존중되도록 준비합니다." }, { strategy_id: "ncr", recommendation: "받아쓰기 시작 전과 진행 중 일정한 간격으로 짧게 교사와 확인하는 시간을 먼저 제공합니다. 학생이 예측할 수 있도록 시각 신호를 함께 쓰고, 관심 제공 간격은 관찰에 따라 조정합니다." }], needs_check: ["받아쓰기의 난이도는 어땠나요?"] };
 const NARRATIVE = { summary: "(로컬 가짜 응답) 이달의 요약입니다.", interpretation: "기능은 가설입니다.", strategy_ids: ["fct", "없는전략"] };
 
 const db = await createDb();
@@ -56,7 +56,7 @@ export const server = createServer(async (req, res) => {
   if (url.pathname.includes(":generateContent")) {
     if (raw.includes("AI장애")) return send(503, { error: { code: 503, message: "unavailable", status: "UNAVAILABLE" } });
     console.log("[gemini 요청]", JSON.stringify(body.contents));
-    const text = JSON.stringify(JSON.stringify(body.contents).includes("<서술>") ? DRAFT : NARRATIVE);
+    const text = JSON.stringify(JSON.stringify(body.contents).includes("현재 기록 맥락") ? DRAFT : NARRATIVE);
     return send(200, { candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] });
   }
   if (url.pathname === "/auth/v1/token") {
