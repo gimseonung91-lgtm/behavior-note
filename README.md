@@ -76,6 +76,7 @@ returning email;
 
 ```bash
 npm test && npm run typecheck && npm run lint && npm run build
+npm run test:coverage   # 테스트가 코드를 얼마나 실행하는지 확인. 80%보다 낮으면 실패
 npm run guard   # 키, 전화번호 형식, 올리면 안 되는 문서가 있는지 저장소 전체를 검사
 ```
 
