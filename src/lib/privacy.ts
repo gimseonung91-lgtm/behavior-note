@@ -19,9 +19,19 @@ const SCHOOL = /(?<![가-힣])([가-힣]{2,10}(?:초등학교|중학교|고등�
 const NAME_WITH_PARTICLE = new RegExp(`(?<![가-힣])([${SURNAMES}][가-힣]{2})(?=(?:이가|이는|이를|이의|이에게|이랑|이와)(?![가-힣]))`, "g");
 
 // 문장에 흔히 나와 이름으로 잘못 잡히는 낱말
-const NOT_NAMES = new Set(["선생님", "담임교", "실무사", "지원인", "보조인", "친구들", "고학년", "저학년", "중학교", "유치원", "특수반", "장애인", "남학생", "여학생", "전학생", "신입생", "재학생", "정수기", "지나서", "우선은", "전시회", "주인은", "전원은", "고민은", "오전은", "이전은", "주의해", "지시해", "유의해", "국공립", "정해진", "어려운", "정해서"]);
+const NOT_NAMES = new Set(["선생님", "담임교", "실무사", "지원인", "보조인", "친구들", "고학년", "저학년", "중학교", "유치원", "특수반", "장애인", "남학생", "여학생", "전학생", "신입생", "재학생", "정수기", "지나서", "우선은", "전시회", "주인은", "전원은", "고민은", "오전은", "이전은", "주의해", "지시해", "유의해", "국공립", "정해서", "기다림", "지시나", "이후의", "이전의", "전후의", "기존의", "오전의", "주변의", "주위의"]);
 
-const VERB_STEMS = new Set(["선호하", "정리하", "조용하", "이해하", "인사하", "안전하", "안정하", "지시하", "주의하", "연주하"]); // "정리하는"
+const VERB_STEMS = new Set(["선호하", "정리하", "조용하", "이해하", "인사하", "안전하", "안정하", "지시하", "주의하", "연주하", "유지하", "유도하", "지원하", "이동하", "이용하", "연습하", "조절하", "진행하", "구분하"]); // "정리하는"
+const MODIFIERS = new Set(["정해진", "어려운", "조용한", "지원한", "이동한", "이용한", "선호한", "정리한", "주어진"]); // "조용한 곳"
+
+/** 이름처럼 보여도 평범한 말인지 뒤에 이어진 글자까지 보고 정한다. "조용한 곳"은 빼고 "조용한이 밀었다"는 남긴다. */
+function isPlainWord(word: string, next: string): boolean {
+  if (NOT_NAMES.has(word)) return true;
+  if (VERB_STEMS.has(word)) return next === "는";
+  if (MODIFIERS.has(word)) return !/[가-힣]/.test(next);
+  // "구기기", "전후에", "이동할"처럼 이름에 쓰이지 않는 끝 글자. "노을"과 "가을"은 이름으로도 쓴다.
+  return /(?:[를는에할]|기기|(?<![노가])을)$/.test(word);
+}
 
 export interface PrivacyResult {
   blocked: string[];
@@ -37,8 +47,7 @@ export function checkPrivacy(...texts: (string | null | undefined)[]): PrivacyRe
     for (const [label, rule] of BLOCK_RULES) if (rule.test(text)) blocked.add(label);
     for (const rule of [NAME_BEFORE_TITLE, NAME_WITH_PARTICLE, NAME_WITH_SHORT_PARTICLE, SCHOOL])
       for (const m of text.matchAll(rule)) {
-        // "기기"로 끝나는 세 글자는 이름이 아니라 "구기기" 같은 행동 표현이다.
-        if (!NOT_NAMES.has(m[1]) && !/(?:[를을는]|기기)$/.test(m[1]) && !VERB_STEMS.has(m[1])) names.add(m[1]);
+        if (!isPlainWord(m[1], text[m.index + m[1].length] ?? "")) names.add(m[1]);
       }
   }
   return { blocked: [...blocked], nameSuspects: [...names] };
