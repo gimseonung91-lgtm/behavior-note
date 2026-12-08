@@ -6,6 +6,8 @@ export const ROUTES = Object.entries(import.meta.glob<Record<string, Handler>>("
   .map(([file, handlers]) => ({ path: file.replace("../src/app", "").replace("/route.ts", ""), handlers }));
 
 export let jar = new Map<string, string>();
+/** 서버가 값이 있는 쿠키를 저장할 때 쓴 옵션 */
+export const cookieOptions: { maxAge?: number; expires?: unknown; httpOnly?: boolean }[] = [];
 /** 다른 사람의 브라우저로 바꾼다. 값을 주지 않으면 로그인하지 않은 새 브라우저다. */
 export const switchBrowser = (other = new Map<string, string>()) => { jar = other; };
 
@@ -14,7 +16,7 @@ vi.mock("next/headers", () => ({
     const mine = jar; // 요청을 보낸 브라우저의 쿠키만 바꾼다.
     return {
       getAll: () => [...mine].map(([name, value]) => ({ name, value })),
-      set: (name: string, value: string, options?: { maxAge?: number }) => { if (!value || options?.maxAge === 0) mine.delete(name); else mine.set(name, value); },
+      set: (name: string, value: string, options?: { maxAge?: number }) => { if (!value || options?.maxAge === 0) mine.delete(name); else { mine.set(name, value); cookieOptions.push(options ?? {}); } },
     };
   },
 }));

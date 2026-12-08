@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { monthRange, toKst } from "@/lib/time";
 import { proxy } from "@/proxy";
-import { call, jar, newLogin, PASSWORD, ROUTES, signIn, signUp, switchBrowser } from "./app";
+import nextConfig from "../next.config";
+import { call, cookieOptions, jar, newLogin, PASSWORD, ROUTES, signIn, signUp, switchBrowser } from "./app";
 
 beforeEach(() => { switchBrowser(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -237,6 +238,51 @@ describe("계정", () => {
     for (let i = 0; i < 10; i++) await signIn(login, "wrong");
     expect((await signIn(login, "new-password-1234")).status).toBe(429);
   });
+  /** 비밀번호를 실제로 확인한 횟수를 센다. */
+  const countChecks = () => {
+    const seen = { count: 0 };
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes("/auth/v1/token")) seen.count++; return real(u, init); });
+    return seen;
+  };
+  const atOnce = (n: number, fn: () => Promise<{ status: number }>) => Promise.all(Array.from({ length: n }, fn));
+  it("틀린 비밀번호를 한꺼번에 보내도 10번까지만 확인한다", async () => {
+    const login = await signUp();
+    switchBrowser();
+    const seen = countChecks();
+    const tries = await atOnce(50, () => call("POST", "/api/auth/login", { login, password: "wrong" }));
+    expect(seen.count).toBe(10);
+    expect(tries.filter((t) => t.status === 429)).toHaveLength(40);
+  });
+  it.each([
+    ["비밀번호 변경", "POST", "/api/auth/password", { current: "wrong", next: "new-password-1234" }],
+    ["탈퇴", "DELETE", "/api/me", { password: "wrong" }],
+  ])("%s 화면에서도 한꺼번에 추측할 수 없다", async (_, method, path, body) => {
+    await signUp();
+    const seen = countChecks();
+    await atOnce(50, () => call(method, path, body));
+    expect(seen.count).toBe(10);
+  });
+  it("맞는 비밀번호로 여러 번 로그인하거나 비밀번호를 바꿔도 막히지 않는다", async () => {
+    const login = await signUp();
+    for (let i = 0; i < 12; i++) expect((await signIn(login, PASSWORD)).status).toBe(200);
+    let current = PASSWORD;
+    for (let i = 0; i < 12; i++) {
+      const next = `changed-password-${i}`;
+      expect((await call("POST", "/api/auth/password", { current, next })).status).toBe(200);
+      await signIn(login, current = next);
+    }
+  });
+  it("계정 서버가 바쁘거나 멈춘 것은 틀린 횟수로 세지 않는다", async () => {
+    const login = await signUp();
+    const real = globalThis.fetch;
+    for (const status of [429, 500]) {
+      vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => (String(u).includes("/auth/v1/token") ? Response.json({ msg: "x" }, { status }) : real(u, init)));
+      for (let i = 0; i < 12; i++) expect((await signIn(login, PASSWORD)).status).toBe(status === 429 ? 429 : 503);
+    }
+    vi.unstubAllGlobals();
+    expect((await signIn(login, PASSWORD)).status).toBe(200);
+  });
   it("비밀번호를 확인한 뒤 탈퇴하면 다시 로그인할 수 없다", async () => {
     const login = await signUp();
     expect((await call("DELETE", "/api/me", { password: "wrong" })).status).toBe(400);
@@ -299,6 +345,38 @@ describe("관리자", () => {
     expect((await signIn(login, password)).data.mustChange).toBe(false);
     expect((await call("POST", "/api/auth/password", { current: password, next: PASSWORD })).status).toBe(403);
     expect((await call("DELETE", "/api/me", { password })).status).toBe(403);
+  });
+});
+
+describe("로그인 유지와 브라우저 보안 설정", () => {
+  it("로그인 쿠키에 기한이 없어 브라우저를 닫으면 사라지고, 화면의 코드는 읽을 수 없다", async () => {
+    cookieOptions.length = 0;
+    const login = await signUp();
+    await signIn(login, PASSWORD);
+    expect(cookieOptions.length).toBeGreaterThan(0);
+    for (const o of cookieOptions) expect(o).toMatchObject({ httpOnly: true, sameSite: "lax" });
+    for (const o of cookieOptions) expect([o.maxAge, o.expires]).toEqual([undefined, undefined]);
+  });
+  it("로그인을 이어 갈 때 다시 쓰는 쿠키에도 기한이 없다", async () => {
+    await signUp();
+    // 만료된 로그인으로 바꿔 갱신하게 한다.
+    const [name, value] = [...jar][0];
+    const session = JSON.parse(Buffer.from(value.replace("base64-", ""), "base64url").toString());
+    jar.set(name, `base64-${Buffer.from(JSON.stringify({ ...session, expires_at: 1 })).toString("base64url")}`);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => (String(u).includes("grant_type=refresh_token") ? Response.json({ ...session, expires_at: Math.floor(Date.now() / 1000) + 3600 }) : real(u, init)));
+    const res = await proxy(new NextRequest("http://localhost/students", { headers: { cookie: `${name}=${jar.get(name)}` } }));
+    const set = res.headers.getSetCookie().filter((c) => !/=;/.test(c));
+    expect(set.length).toBeGreaterThan(0);
+    for (const c of set) expect(c).not.toMatch(/max-age|expires/i);
+    for (const c of set) expect(c).toMatch(/httponly/i);
+  });
+  it("화면이 다른 곳의 코드를 불러오거나 다른 곳으로 자료를 보내지 못하게 한다", async () => {
+    const [{ source, headers }] = await nextConfig.headers!();
+    expect(source).toBe("/(.*)");
+    const csp = headers.find((h) => h.key === "Content-Security-Policy")?.value ?? "";
+    for (const rule of ["default-src 'self'", "connect-src 'self'", "form-action 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"]) expect(csp.split("; ")).toContain(rule);
+    expect(csp).not.toMatch(/https?:|\*|unsafe-eval/);
   });
 });
 
