@@ -201,7 +201,7 @@ describe("대체행동 횟수", () => {
   });
   it("기능을 바꿔도 횟수를 적은 대체행동은 남기고 같은 항목을 두 번 넣지 않는다", () => {
     const counted = { ...DEFAULT_REPLACEMENTS.escape[0], used: 0 };
-    const attention = replacementsFor("attention", [counted, { behavior: "세지 않음", how: "" }]);
+    const attention = replacementsFor("attention", [counted]);
     expect(attention).toEqual([DEFAULT_REPLACEMENTS.attention[0], counted]);
     expect(replacementsFor("escape", attention)).toEqual([counted]);
     expect(replacementsFor("attention", Array.from({ length: 5 }, (_, i) => ({ behavior: `행동${i}`, how: "", used: 1 })))).toHaveLength(5);
@@ -213,4 +213,49 @@ describe("이름 의심 오탐", () => {
   it.each(["학습지 구기기 대신 카드 건네기", "상황 전후에 학생이 한 말", "이후의 과제", "'기다림' 그림카드", "구체적인 지시나 상황", "조용한 곳으로 이동할 학생", "감각을 유지하는 행동", "지원한 학생", "주변의 학생"])("의심하지 않는다: %s", (t) => expect(checkPrivacy(t).nameSuspects).toEqual([]));
   // 지어낸 이름이다.
   it.each([["김민기가 책상을 쳤다", "김민기"], ["이윤하는 울었다", "이윤하"], ["박지한 학생", "박지한"], ["최서림이 웃었다", "최서림"], ["이동하가 밀었다", "이동하"], ["김노을 학생", "김노을"], ["정해진에게 말했다", "정해진"], ["이용한이 밀었다", "이용한"]])("이름은 그대로 찾는다: %s", (t, name) => expect(checkPrivacy(t).nameSuspects).toContain(name));
+});
+
+describe("보고서가 오래됐는지", () => {
+  const rec = (over: Partial<StatRecord> = {}): StatRecord => ({ occurred_at: "2026-12-07T01:00:00Z", place: "교실", frequency: 2, intensity: 1, duration_min: 3, function: "escape", strategy_ids: ["choice"], behavior: "소리 지름", ...over });
+  const saved = computeStats([rec()], []);
+  // 횟수는 그대로이고 글에 쓰이는 다른 내용만 바뀐 경우다.
+  it.each<[string, Partial<StatRecord>]>([
+    ["요일", { occurred_at: "2026-12-08T01:00:00Z" }],
+    ["주", { occurred_at: "2026-12-14T01:00:00Z" }],
+    ["시간대", { occurred_at: "2026-12-07T05:00:00Z" }],
+    ["장소", { place: "급식실" }],
+    ["강도", { intensity: 3 }],
+    ["지속 시간", { duration_min: 10 }],
+    ["전략", { strategy_ids: ["fct"] }],
+    ["건강 단서", { setting_event: "배가 아프다고 함" }],
+  ])("%s만 바꿔도 알린다", (_, over) => expect(isStale(saved, computeStats([rec(over)], []))).toBe(true));
+  it("DB 를 거쳐 키 순서가 바뀌거나 기록을 읽은 순서가 달라도 잘못 알리지 않는다", () => {
+    const rows = [rec({ place: "교실", strategy_ids: ["fct"] }), rec({ place: "급식실", strategy_ids: ["choice"] })];
+    const now = computeStats(rows, []);
+    const shuffled = Object.fromEntries(Object.entries(now).reverse()) as unknown as MonthlyStats;
+    expect(isStale(shuffled, now)).toBe(false);
+    expect(isStale(computeStats([...rows].reverse(), []), now)).toBe(false);
+  });
+  it("횟수가 같은 장소나 전략이 많아도 읽은 순서에 따라 목록이 달라지지 않는다", () => {
+    const rows = ["가", "나", "다", "라", "마", "바"].map((place, i) => rec({ place, strategy_ids: [["fct", "choice", "ncr", "dra", "predict", "curriculum"][i]] }));
+    expect(computeStats([...rows].reverse(), [])).toEqual(computeStats(rows, []));
+  });
+});
+
+describe("기능을 바꿀 때의 대체행동", () => {
+  const ai = [{ behavior: "AI가 제안한 행동", how: "AI가 쓴 방법" }];
+  const mine = { behavior: "직접 쓴 행동", how: "" };
+  it("직접 쓴 것은 남기고, 손대지 않은 AI 초안과 기본 문구는 새 기능에 맞게 바꾼다", () => {
+    expect(replacementsFor("attention", [mine, ...ai, DEFAULT_REPLACEMENTS.escape[0]], ai)).toEqual([DEFAULT_REPLACEMENTS.attention[0], mine]);
+  });
+  it("AI 초안이나 기본 문구를 조금이라도 고쳤으면 남긴다", () => {
+    const edited = { ...ai[0], how: "내가 고친 방법" };
+    const editedDefault = { ...DEFAULT_REPLACEMENTS.escape[0], how: "내가 고친 방법" };
+    expect(replacementsFor("attention", [edited, editedDefault], ai)).toEqual([DEFAULT_REPLACEMENTS.attention[0], edited, editedDefault]);
+  });
+  it("빈 칸은 남기지 않고, 직접 쓴 것이 5개면 기본 문구를 더하지 않는다", () => {
+    expect(replacementsFor("attention", [{ behavior: " ", how: "" }])).toEqual(DEFAULT_REPLACEMENTS.attention);
+    const five = Array.from({ length: 5 }, (_, i) => ({ behavior: `직접 ${i}`, how: "" }));
+    expect(replacementsFor("attention", five)).toEqual(five);
+  });
 });
