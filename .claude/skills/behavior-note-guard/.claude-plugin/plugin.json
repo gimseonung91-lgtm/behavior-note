@@ -1,0 +1,7 @@
+{
+  "name": "behavior-note-guard",
+  "version": "1.0.0",
+  "description": "학생 행동 기록 앱을 고칠 때 키와 개인정보 노출을 막는 훅, 근거 추가 스킬, 세 검토자가 함께 보는 팀 검토를 묶은 플러그인",
+  "author": { "name": "behavior-note" },
+  "repository": "https://github.com/gimseonung91-lgtm/behavior-note"
+}

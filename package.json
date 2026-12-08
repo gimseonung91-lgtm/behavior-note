@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "backend:local": "node tests/local-backend.mts",
+    "guard": "node .claude/skills/behavior-note-guard/scripts/guard.mjs --all",
     "test:e2e": "node tests/e2e-local.mjs"
   },
   "dependencies": {

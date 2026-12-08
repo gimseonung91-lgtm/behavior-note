@@ -46,3 +46,6 @@ next-env.d.ts
 *.docx
 .claude/settings.local.json
 supabase/.temp/
+*.doc
+*.hwp
+*.hwpx
