@@ -26,6 +26,7 @@ AI가 응답하지 않아도 직접 작성, 저장, 통계, 기본 보고서는 
 | 학생 | [01-students.png](docs/screenshots/01-students.png) |
 | 기록하기(AI가 정리한 ABC 관찰지와 기능 가설) | [02-abc.png](docs/screenshots/02-abc.png) |
 | 월별 보고서 | [03-report.png](docs/screenshots/03-report.png) |
+| 대체행동을 스스로 쓴 횟수 입력 | [06-replacement.png](docs/screenshots/06-replacement.png) |
 | 휴대전화에서 본 기록 목록 | [04-mobile-records.png](docs/screenshots/04-mobile-records.png) |
 | 관리자 콘솔(실제 회원이 보이지 않도록 로컬 점검용 서버에서 캡처) | [05-admin-local.png](docs/screenshots/05-admin-local.png) |
 
