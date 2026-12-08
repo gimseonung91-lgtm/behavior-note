@@ -122,6 +122,25 @@ describe("AI 정리", () => {
     expect(sent[0]).toContain("책상 밑으로");
     expect(sent[0]).not.toContain("초록");
   });
+  it("배경사건과 수정된 ABC, 교사가 추가 선택한 전략을 분석하고 별칭을 모두 가린다", async () => {
+    await signUp();
+    const sid = await addStudent("초록이");
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    const { status, data } = await call("POST", "/api/analyze", {
+      student_id: sid,
+      text: "초록이가 받아쓰기 도중 책상 밑으로 들어갔다.",
+      context: { setting_event: "초록이는 전날 잠을 설쳤다", antecedent: "초록이가 받아쓰기 시작 안내를 받음", behavior: "책상 밑으로 들어감", consequence: "과제를 잠시 치움", strategy_ids: ["fct", "choice"] },
+    });
+    expect(status).toBe(200);
+    expect(sent[0]).toContain("전날 잠을 설쳤다");
+    expect(sent[0]).toContain("받아쓰기 시작 안내를 받음");
+    expect(sent[0]).not.toContain("초록");
+    expect(data.draft.strategy_guidance).toEqual(expect.arrayContaining([
+      expect.objectContaining({ strategy_id: "fct", recommendation: expect.any(String) }),
+    ]));
+  });
   it("전화번호가 있으면 AI 에 보내기 전에 막고, 없는 학생이면 404", async () => {
     await signUp();
     const sid = await addStudent();

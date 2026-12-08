@@ -145,6 +145,23 @@ describe("AI 초안 보정", () => {
     expect(hasHealthClue({ behavior: "두 손으로 귀를 막음" })).toBe(false);
     expect(suggestStrategies("escape", ["dra"], false)).toEqual(["dra"]);
   });
+  it("교사가 고른 전략은 기능에 맞는 ID만 남기고 전략마다 상황 조언을 연결한다", () => {
+    const guided = {
+      ...draft,
+      strategy_ids: ["choice", "fct", "matched", "unknown"],
+      strategy_guidance: [
+        { strategy_id: "choice", recommendation: "받아쓰기 전에 두 가지 시작 방법을 제시합니다." },
+        { strategy_id: "fct", recommendation: "쉬고 싶다는 카드를 책상 위에 준비합니다." },
+        { strategy_id: "unknown", recommendation: "허용되지 않은 전략입니다." },
+      ],
+    };
+    const result = refineDraft(guided as AiDraft, five, "", ["fct", "choice"]);
+    expect(result.strategy_ids).toEqual(["fct", "choice"]);
+    expect(result).toMatchObject({ strategy_guidance: [
+      { strategy_id: "fct", recommendation: "쉬고 싶다는 카드를 책상 위에 준비합니다." },
+      { strategy_id: "choice", recommendation: "받아쓰기 전에 두 가지 시작 방법을 제시합니다." },
+    ] });
+  });
 });
 
 describe("근거 자료", () => {

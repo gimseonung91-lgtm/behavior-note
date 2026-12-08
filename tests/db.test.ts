@@ -16,7 +16,7 @@ const as = <T>(user: string | null, fn: (tx: Transaction) => Promise<T>) =>
   });
 
 const record = (student_id: string) => ({ student_id, occurred_at: "2026-12-07T01:00:00Z", place: "교실", raw_text: "", setting_event: "", antecedent: "학습지", behavior: "소리", consequence: "치움", frequency: 2, duration_min: null, intensity: 1 });
-const analysis = { source: "manual", ai_draft: null, function: "escape", confidence: "low", rationale: "", replacement_behaviors: [{ behavior: "요청", how: "" }], strategy_ids: ["choice", "fct"], needs_check: [], teacher_note: "" };
+const analysis = { source: "manual", ai_draft: null, function: "escape", confidence: "low", rationale: "", replacement_behaviors: [{ behavior: "요청", how: "" }], strategy_ids: ["choice", "fct"], strategy_recommendations: [{ strategy_id: "fct", recommendation: "학습 시작 전에 쉬고 싶다는 카드를 준비합니다." }], needs_check: [], teacher_note: "" };
 const save = (user: string, id: string | null, student: string, a: object = analysis) =>
   as(user, async (tx) => (await tx.query<{ id: string | null }>("select public.save_record($1, $2, $3) as id", [id, record(student), a])).rows[0].id);
 
@@ -29,8 +29,8 @@ beforeAll(async () => {
 
 describe("RLS 와 저장 함수", () => {
   it("본인은 기록과 분석을 함께 읽는다", async () => {
-    const { rows } = await as(A, (tx) => tx.query("select alias, function, strategy_ids, ai_draft from record_details"));
-    expect(rows).toEqual([{ alias: "별님", function: "escape", strategy_ids: ["choice", "fct"], ai_draft: null }]);
+    const { rows } = await as(A, (tx) => tx.query("select alias, function, strategy_ids, strategy_recommendations, ai_draft from record_details"));
+    expect(rows).toEqual([{ alias: "별님", function: "escape", strategy_ids: ["choice", "fct"], strategy_recommendations: [{ strategy_id: "fct", recommendation: "학습 시작 전에 쉬고 싶다는 카드를 준비합니다." }], ai_draft: null }]);
   });
   it("다른 교사는 읽거나 고치거나 지울 수 없다", async () => {
     for (const t of ["students", "abc_records", "analyses", "record_details"])
@@ -52,6 +52,14 @@ describe("RLS 와 저장 함수", () => {
     expect(await read()).toEqual([{ source: "ai", ai_draft: { function: "attention" }, function: "tangible" }]);
     await save(A, id, studentA, { ...analysis, ai_draft: null });
     expect(await read()).toEqual([{ source: "ai", ai_draft: null, function: "escape" }]);
+  });
+  it("새 전략 조언은 저장하고 수정 시 최신 값으로 교체한다", async () => {
+    const id = (await save(A, null, studentA))!;
+    const first = await as(A, (tx) => tx.query("select strategy_recommendations from record_details where id = $1", [id]));
+    expect(first.rows).toEqual([{ strategy_recommendations: analysis.strategy_recommendations }]);
+    await save(A, id, studentA, { ...analysis, strategy_recommendations: [{ strategy_id: "choice", recommendation: "두 가지 과제 순서를 먼저 고르게 합니다." }] });
+    const updated = await as(A, (tx) => tx.query("select strategy_recommendations from record_details where id = $1", [id]));
+    expect(updated.rows).toEqual([{ strategy_recommendations: [{ strategy_id: "choice", recommendation: "두 가지 과제 순서를 먼저 고르게 합니다." }] }]);
   });
   it("분석이 잘못되면 기록도 저장되지 않는다", async () => {
     const count = async () => (await db.query<{ n: number }>("select count(*)::int n from abc_records")).rows[0].n;
