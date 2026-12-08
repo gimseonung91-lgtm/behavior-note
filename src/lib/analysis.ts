@@ -56,9 +56,16 @@ export const DEFAULT_REPLACEMENTS: Record<FunctionKey, { behavior: string; how: 
 };
 
 type Replacement = { behavior: string; how: string; used?: number | null };
-/** 기능을 바꿀 때의 대체행동. 횟수를 적은 항목은 관찰 자료이므로 남기고, 같은 항목은 두 번 넣지 않는다. */
-export function replacementsFor(fn: FunctionKey, current: Replacement[]): Replacement[] {
-  const kept = current.filter((x) => x.used != null);
+/** 교사가 횟수를 적었거나 직접 쓰고 고친 항목인지 본다. 손대지 않은 AI 초안과 기본 문구, 빈 칸은 아니다. */
+export function isTeacherWritten(x: Replacement, draft: Replacement[] = []): boolean {
+  if (x.used != null) return true;
+  const same = (d: Replacement) => d.behavior.trim() === x.behavior.trim() && d.how.trim() === x.how.trim();
+  return !!(x.behavior.trim() || x.how.trim()) && ![...draft, ...Object.values(DEFAULT_REPLACEMENTS).flat()].some(same);
+}
+
+/** 기능을 바꿀 때의 대체행동. 교사가 적은 것은 남기고 나머지는 새 기능의 기본 문구로 바꾼다. 같은 항목은 두 번 넣지 않는다. */
+export function replacementsFor(fn: FunctionKey, current: Replacement[], draft: Replacement[] = []): Replacement[] {
+  const kept = current.filter((x) => isTeacherWritten(x, draft));
   const added = DEFAULT_REPLACEMENTS[fn].filter((d) => !kept.some((k) => k.behavior.trim() === d.behavior));
   return [...added.slice(0, 5 - kept.length), ...kept];
 }

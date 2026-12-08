@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { HealthNotice, SafetyNotice, StrategyItem } from "@/components/evidence";
 import { Area, ErrorBox, PrivacyNotice, Select } from "@/components/ui";
-import { hasHealthClue, needsSafetyNotice, replacementsFor, suggestStrategies } from "@/lib/analysis";
+import { hasHealthClue, isTeacherWritten, needsSafetyNotice, replacementsFor, suggestStrategies } from "@/lib/analysis";
 import { api, messageOf } from "@/lib/client";
 import { CONFIDENCES, FUNCTIONS, INTENSITIES, type FunctionKey } from "@/lib/constants";
 import type { EditorValue } from "@/lib/editor";
@@ -16,24 +16,25 @@ type Ana = EditorValue["analysis"];
 export function RecordEditor({ initial, students, id, onSaved, onCancel }: { initial: EditorValue; students: Student[]; id?: string; onSaved: (id: string) => void; onCancel: () => void }) {
   const [rec, setRec] = useState(initial.record);
   const [ana, setAna] = useState(initial.analysis);
-  const [kept, setKept] = useState(false); // 기능을 바꿀 때 횟수가 적힌 대체행동을 남겼는지
+  const [kept, setKept] = useState(false); // 기능을 바꿀 때 교사가 적은 대체행동을 남겼는지
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const r = <K extends keyof Rec>(k: K) => (v: Rec[K]) => setRec((p) => ({ ...p, [k]: v }));
   const a = <K extends keyof Ana>(k: K) => (v: Ana[K]) => setAna((p) => ({ ...p, [k]: v }));
 
   const healthClue = hasHealthClue(rec);
+  const written = (x: Ana["replacement_behaviors"][number]) => isTeacherWritten(x, initial.analysis.ai_draft?.replacement_behaviors);
 
   /** 기능을 바꾸면 대체행동과 전략을 새 기능에 맞추고, 앞선 기능에 대한 확신 수준과 AI 근거는 비운다. */
   const changeFunction = (fn: FunctionKey) => {
-    setKept(ana.replacement_behaviors.some((x) => x.used != null));
+    setKept(ana.replacement_behaviors.some(written));
     setAna((p) => ({
       ...p,
       function: fn,
       confidence: "low",
       rationale: p.rationale === p.ai_draft?.rationale ? "" : p.rationale,
       strategy_ids: suggestStrategies(fn, [], healthClue),
-      replacement_behaviors: replacementsFor(fn, p.replacement_behaviors),
+      replacement_behaviors: replacementsFor(fn, p.replacement_behaviors, initial.analysis.ai_draft?.replacement_behaviors),
     }));
   };
   const alts = ana.replacement_behaviors;
@@ -94,7 +95,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
         <fieldset className="space-y-3">
           <legend className="label">대체행동</legend>
           <p className="text-sm text-muted">이미 가르치고 있는 행동이라면, 이 상황이 시작되어 끝날 때까지 학생이 <strong>스스로</strong> 쓴 횟수도 적어 주세요. 쓰지 않았으면 0, 보지 못했으면 비워 둡니다.</p>
-          {kept && alts.some((x) => x.used != null) && <p role="status" className="notice">횟수를 적은 대체행동은 지우지 않고 남겨 두었습니다. 바꾼 기능과 맞는지 확인해 주세요.</p>}
+          {kept && alts.some(written) && <p role="status" className="notice">직접 쓰거나 횟수를 적은 대체행동은 지우지 않고 남겨 두었습니다. 바꾼 기능과 맞는지 확인해 주세요.</p>}
           {alts.map((x, i) => (
             <div key={i} className="grid gap-2 border-l-4 border-brand pl-3 sm:grid-cols-2">
               <label className="block"><span className="text-sm text-muted">가르칠 행동</span><textarea className="field" rows={3} maxLength={200} required value={x.behavior} onChange={(e) => setAlt(i, { behavior: e.target.value })} /></label>

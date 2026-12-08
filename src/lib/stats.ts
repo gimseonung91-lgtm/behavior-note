@@ -1,5 +1,6 @@
 import { hasHealthClue, type Observed } from "./analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "./constants";
+import { STRATEGIES } from "./knowledge/strategies";
 import { toKst } from "./time";
 
 export interface StatRecord extends Partial<Observed> {
@@ -86,7 +87,9 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     places.set(place, (places.get(place) ?? 0) + r.frequency);
     for (const s of r.strategy_ids) strategies.set(s, (strategies.get(s) ?? 0) + 1);
   }
-  const desc = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]);
+  // 횟수가 같으면 기록을 읽은 순서가 아니라 정해진 순서(장소는 이름, 전략은 목록)로 둔다.
+  const desc = (m: Map<string, number>, rank: (key: string) => number = () => 0) =>
+    [...m].sort((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]) || (a[0] < b[0] ? -1 : 1));
 
   return {
     records: records.length,
@@ -102,18 +105,25 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     byWeek,
     byPlace: desc(places).slice(0, 5).map(([label, count]) => ({ label, count })),
     healthRecords: records.filter((r) => r.function === "physical" || hasHealthClue(r)).length,
-    topStrategies: desc(strategies).slice(0, 4).map(([id]) => id),
+    topStrategies: desc(strategies, (id) => Object.keys(STRATEGIES).indexOf(id)).slice(0, 4).map(([id]) => id),
     replacement: tallyReplacement(records),
     prevReplacement: tallyReplacement(prev),
   };
 }
 
-/** 보고서 글에 쓰인 숫자가 지금 기록과 다른지 본다. 예전에 저장한 통계에는 일부 항목이 없을 수 있다. */
+/** DB(jsonb)를 거치면 키 순서가 바뀌고, 횟수가 같은 장소·전략은 순서에 뜻이 없으므로 정렬해서 비교한다. */
+const canonical = (v: unknown): unknown => {
+  if (!v || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => JSON.stringify(canonical(x))).sort();
+  return Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canonical(x)]);
+};
+
+/**
+ * 보고서 글을 쓸 때의 통계가 지금과 다른지 본다. 글은 모든 통계를 쓸 수 있으므로 항목을 골라 비교하지 않는다.
+ * 예전에 저장한 통계에 없는 항목은 비교할 수 없어 건너뛰고, 대체행동 횟수만 0으로 본다.
+ */
 export function isStale(saved: Partial<MonthlyStats>, now: MonthlyStats): boolean {
-  const key = (s: Partial<MonthlyStats>) => JSON.stringify([
-    s.records, s.incidents, s.prevIncidents,
-    FUNCTION_KEYS.map((k) => s.byFunction?.[k] ?? 0),
-    [s.replacement, s.prevReplacement].map((t) => [t?.records ?? 0, t?.uses ?? 0, t?.incidents ?? 0]),
-  ]);
-  return key(saved) !== key(now);
+  const none: ReplacementTally = { records: 0, uses: 0, incidents: 0 };
+  const before: Partial<MonthlyStats> = { replacement: none, prevReplacement: none, ...saved };
+  return (Object.keys(now) as (keyof MonthlyStats)[]).some((k) => before[k] !== undefined && JSON.stringify(canonical(before[k])) !== JSON.stringify(canonical(now[k])));
 }
