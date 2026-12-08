@@ -1,0 +1,337 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { monthRange, toKst } from "@/lib/time";
+import { proxy } from "@/proxy";
+import { call, jar, newLogin, PASSWORD, ROUTES, signIn, signUp, switchBrowser } from "./app";
+
+beforeEach(() => { switchBrowser(); vi.spyOn(console, "error").mockImplementation(() => {}); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const ANY = "00000000-0000-4000-8000-0000000000ff";
+const profile = { disability: "id", school_level: "middle", communication: "limited" };
+const addStudent = async (alias = "초록이") => (await call("POST", "/api/students", { ...profile, alias })).data.student.id as string;
+const month = toKst(new Date()).month;
+const firstDay = monthRange(month).from;
+const entry = (student_id: string, record = {}, analysis = {}) => ({
+  record: { student_id, occurred_at: firstDay, place: "교실", raw_text: "", setting_event: "", antecedent: "학습지를 줌", behavior: "공책을 덮음", consequence: "학습지를 치움", frequency: 2, duration_min: 3, intensity: 1, ...record },
+  analysis: { source: "manual", ai_draft: null, function: "escape", confidence: "low", rationale: "", replacement_behaviors: [], strategy_ids: ["fct"], needs_check: [], teacher_note: "", ...analysis },
+});
+
+describe("모든 API 의 관문", () => {
+  const PUBLIC = ["/api/auth/login", "/api/auth/signup", "/api/auth/logout"];
+  const methods = ROUTES.flatMap((r) => Object.keys(r.handlers).filter((m) => /^(GET|POST|PUT|PATCH|DELETE)$/.test(m)).map((m) => [m, r.path] as const));
+  // 새 API 를 추가하면 이 검사에 자동으로 들어온다.
+  it.each(methods.filter(([, p]) => !PUBLIC.includes(p)))("로그인하지 않은 %s %s 는 401", async (method, path) => {
+    expect((await call(method, path.replace("[id]", ANY))).status).toBe(401);
+  });
+  it.each(methods.filter(([m]) => m !== "GET"))("다른 사이트에서 온 %s %s 는 403", async (method, path) => {
+    expect((await call(method, path.replace("[id]", ANY), {}, { origin: "https://evil.example", host: "localhost" })).status).toBe(403);
+  });
+  it.each(methods.filter(([, p]) => p.startsWith("/api/admin")))("일반 회원의 %s %s 는 403", async (method, path) => {
+    await signUp();
+    expect((await call(method, path.replace("[id]", ANY), method === "GET" ? undefined : { action: "reset", confirm: "x" })).status).toBe(403);
+  });
+  it("JSON 이 아니면 400, 주소의 번호가 잘못되면 404", async () => {
+    await signUp();
+    expect((await call("POST", "/api/students", "{")).status).toBe(400);
+    expect((await call("GET", "/api/records/not-a-uuid")).status).toBe(404);
+  });
+  it("테스트에서는 실제 서비스에 연결할 수 없다", async () => {
+    await expect(fetch("https://generativelanguage.googleapis.com/")).rejects.toThrow("외부 요청");
+  });
+  it("DB 설정이 틀리면 값은 빼고 무엇이 틀렸는지만 알린다", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://wrong.example");
+    const res = await call("GET", "/api/students");
+    expect(res.status).toBe(503);
+    expect(res.data.error).toContain("SUPABASE_URL");
+    expect(res.data.error).not.toContain("wrong.example");
+  });
+});
+
+describe("학생과 기록", () => {
+  it("학생을 추가·수정·삭제하고, 별칭 중복과 이름·전화번호를 막는다", async () => {
+    await signUp();
+    const id = await addStudent();
+    expect((await call("POST", "/api/students", { ...profile, alias: "초록이" })).status).toBe(409);
+    expect((await call("POST", "/api/students", { ...profile, alias: "김철수" })).data.code).toBe("name_suspect");
+    expect((await call("POST", "/api/students", { ...profile, alias: "010-1234-5678" })).status).toBe(422);
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록" })).data.student.alias).toBe("초록");
+    expect((await call("DELETE", `/api/students/${id}`)).status).toBe(200);
+    expect((await call("GET", "/api/students")).data.students).toEqual([]);
+    expect((await call("DELETE", `/api/students/${id}`)).status).toBe(404);
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록" })).status).toBe(404);
+  });
+  it("기록을 저장·조회·수정·삭제하고 달과 학생으로 거른다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const { data: { id } } = await call("POST", "/api/records", entry(sid));
+    expect((await call("GET", `/api/records?student_id=${sid}&month=${month}`)).data.records).toHaveLength(1);
+    expect((await call("GET", "/api/records?month=2020-01")).data.records).toHaveLength(0);
+    await call("PUT", `/api/records/${id}`, entry(sid, { place: "급식실" }));
+    expect((await call("GET", `/api/records/${id}`)).data.record.place).toBe("급식실");
+    expect((await call("DELETE", `/api/records/${id}`)).status).toBe(200);
+    expect((await call("GET", `/api/records/${id}`)).status).toBe(404);
+    expect((await call("DELETE", `/api/records/${id}`)).status).toBe(404);
+  });
+  it("기록의 빈 칸, 미래 시각, 메모 속 전화번호를 거른다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    expect((await call("POST", "/api/records", entry(sid, { antecedent: "" }))).status).toBe(400);
+    expect((await call("POST", "/api/records", entry(sid, { occurred_at: "2999-01-01T00:00:00Z" }))).status).toBe(400);
+    expect((await call("POST", "/api/records", entry(sid, {}, { teacher_note: "보호자 010-1234-5678" }))).status).toBe(422);
+    expect((await call("GET", "/api/records")).data.records).toEqual([]);
+  });
+  it("다른 교사의 학생과 기록은 보거나 고치거나 지울 수 없다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const { data: { id } } = await call("POST", "/api/records", entry(sid));
+    const owner = jar;
+    await signUp();
+    expect((await call("GET", "/api/records")).data.records).toEqual([]);
+    expect((await call("GET", `/api/records/${id}`)).status).toBe(404);
+    expect((await call("PUT", `/api/records/${id}`, entry(sid))).status).toBe(404);
+    expect((await call("POST", "/api/records", entry(sid))).status).toBe(404);
+    expect((await call("DELETE", `/api/records/${id}`)).status).toBe(404);
+    expect((await call("DELETE", `/api/students/${sid}`)).status).toBe(404);
+    expect((await call("POST", "/api/reports", { student_id: sid, month })).status).toBe(404);
+    switchBrowser(owner);
+    expect((await call("GET", `/api/records/${id}`)).status).toBe(200);
+  });
+  it("예시 데이터를 다시 넣어도 직접 만든 학생은 남는다", async () => {
+    await signUp();
+    await addStudent();
+    await call("POST", "/api/sample");
+    await call("POST", "/api/sample");
+    expect((await call("GET", "/api/students")).data.students).toHaveLength(4);
+    expect((await call("GET", "/api/records")).data.records).toHaveLength(7);
+  });
+});
+
+describe("AI 정리", () => {
+  it("초안의 전략을 목록으로 거르고 확신 수준을 낮추며, 별칭을 AI 에 보내지 않는다", async () => {
+    await signUp();
+    const sid = await addStudent("초록이");
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    const { status, data } = await call("POST", "/api/analyze", { student_id: sid, text: "초록이가 받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(status).toBe(200);
+    expect(data.draft).toMatchObject({ confidence: "medium", strategy_ids: ["fct", "choice"] });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("책상 밑으로");
+    expect(sent[0]).not.toContain("초록");
+  });
+  it("전화번호가 있으면 AI 에 보내기 전에 막고, 없는 학생이면 404", async () => {
+    await signUp();
+    const sid = await addStudent();
+    expect((await call("POST", "/api/analyze", { student_id: sid, text: "보호자 010-1234-5678 에게 전화한 뒤 울었다" })).status).toBe(422);
+    expect((await call("POST", "/api/analyze", { student_id: ANY, text: "받아쓰기를 하자 책상 밑으로 들어갔다" })).status).toBe(404);
+  });
+  /** 구글의 응답만 바꾼다. 부른 모델의 이름을 순서대로 돌려준다. */
+  const gemini = (answer: (n: number) => Response) => {
+    const calls: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
+      const model = /models\/([^:]+):generateContent/.exec(String(u))?.[1];
+      return model ? answer(calls.push(model)) : real(u, init);
+    });
+    return calls;
+  };
+  const failure = (code: number) => new Response(JSON.stringify({ error: { code, message: "x", status: "X" } }), { status: code, headers: { "Content-Type": "application/json" } });
+  const ask = async () => call("POST", "/api/analyze", { student_id: await addStudent(), text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+  it("한도를 넘은 모델은 다시 부르지 않고 한도 안내를 한다", async () => {
+    await signUp();
+    const calls = gemini(() => failure(429));
+    const res = await ask();
+    expect(res.status).toBe(503);
+    expect(res.data.code).toBe("ai_unavailable");
+    expect(res.data.error).toContain("한도");
+    expect(calls).toHaveLength(2);
+    expect(new Set(calls).size).toBe(2);
+  });
+  it("키가 잘못되면 다른 모델을 부르지 않는다", async () => {
+    await signUp();
+    const calls = gemini(() => failure(403));
+    expect((await ask()).status).toBe(503);
+    expect(calls).toHaveLength(1);
+  });
+  it("답의 형식이 틀리면 예비 모델로 넘어가고, 끝내 안 되면 직접 작성을 안내한다", async () => {
+    await signUp();
+    const calls = gemini(() => Response.json({ candidates: [{ content: { role: "model", parts: [{ text: "{}" }] } }] }));
+    const res = await ask();
+    expect(res.data.code).toBe("ai_unavailable");
+    expect(calls).toHaveLength(4);
+    expect(new Set(calls).size).toBe(2);
+  });
+  it("하루 30회를 넘으면 구글을 부르지 않는다", async () => {
+    await signUp();
+    vi.stubEnv("GEMINI_FALLBACK_MODEL", "");
+    const sid = await addStudent();
+    const calls = gemini(() => failure(403));
+    for (let i = 0; i < 30; i++) await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(calls).toHaveLength(30);
+    expect((await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다" })).status).toBe(429);
+    expect(calls).toHaveLength(30);
+  });
+});
+
+describe("월별 보고서", () => {
+  const setup = async () => {
+    await signUp();
+    const sid = await addStudent();
+    const id = (await call("POST", "/api/records", entry(sid))).data.id as string;
+    return { sid, id, q: `?student_id=${sid}&month=${month}` };
+  };
+  it("장소만 고쳐도 오래된 글이라고 알리고, 다시 만들면 알림이 사라진다", async () => {
+    const { sid, id, q } = await setup();
+    expect((await call("GET", `/api/reports${q}`)).data).toMatchObject({ report: null, stale: false, stats: { records: 1, incidents: 2 } });
+    expect((await call("POST", "/api/reports", { student_id: sid, month })).data.report.source).toBe("ai");
+    expect((await call("GET", `/api/reports${q}`)).data.stale).toBe(false);
+    await call("PUT", `/api/records/${id}`, entry(sid, { place: "급식실" }));
+    expect((await call("GET", `/api/reports${q}`)).data.stale).toBe(true);
+    await call("POST", "/api/reports", { student_id: sid, month });
+    expect((await call("GET", `/api/reports${q}`)).data.stale).toBe(false);
+  });
+  it("AI 를 쓸 수 없어도 통계로 글을 만든다", async () => {
+    const { sid } = await setup();
+    vi.stubEnv("GEMINI_API_KEY", "");
+    const { data } = await call("POST", "/api/reports", { student_id: sid, month });
+    expect(data.report.source).toBe("template");
+    expect(data.report.narrative).toContain("모두 2회");
+    expect(data.notice).toContain("기본 문장");
+  });
+  it("고친 글을 저장하고 지운다. 전화번호는 저장하지 않는다", async () => {
+    const { sid, q } = await setup();
+    expect((await call("PUT", "/api/reports", { student_id: sid, month, narrative: "010-1234-5678" })).status).toBe(422);
+    expect((await call("PUT", "/api/reports", { student_id: sid, month, narrative: "고친 글" })).data.report).toMatchObject({ source: "edited", narrative: "고친 글" });
+    await call("DELETE", `/api/reports${q}`);
+    expect((await call("GET", `/api/reports${q}`)).data.report).toBeNull();
+  });
+});
+
+describe("계정", () => {
+  it("가입할 때 권한을 끼워 넣어도 일반 회원이고, 동의가 없거나 아이디가 겹치면 거부한다", async () => {
+    const login = newLogin();
+    const form = { login, password: PASSWORD, privacy: true, adult: true };
+    const from = { "x-real-ip": login };
+    expect((await call("POST", "/api/auth/signup", { ...form, privacy: false }, from)).status).toBe(400);
+    expect((await call("POST", "/api/auth/signup", { ...form, role: "admin", app_metadata: { role: "admin" } }, from)).status).toBe(200);
+    expect((await call("GET", "/api/me")).data).toMatchObject({ login, admin: false, mustChange: false });
+    expect((await call("POST", "/api/auth/signup", form, from)).status).toBe(409);
+  });
+  it("같은 접속지의 가입 시도는 한 시간에 20번까지만 받는다", async () => {
+    const tries = await Promise.all(Array.from({ length: 21 }, () => call("POST", "/api/auth/signup", { login: "teacher-x", password: PASSWORD, privacy: true, adult: true }, { "x-real-ip": "same-place" })));
+    expect(tries.filter((t) => t.status === 429)).toHaveLength(1);
+  });
+  it("로그아웃하면 자료를 볼 수 없다", async () => {
+    await signUp();
+    await call("POST", "/api/auth/logout");
+    expect((await call("GET", "/api/students")).status).toBe(401);
+  });
+  it("비밀번호를 바꾸면 예전 비밀번호를 쓸 수 없고, 10번 틀리면 맞아도 잠시 막는다", async () => {
+    const login = await signUp();
+    expect((await call("POST", "/api/auth/password", { current: "wrong", next: "new-password-1234" })).status).toBe(400);
+    expect((await call("POST", "/api/auth/password", { current: PASSWORD, next: "new-password-1234" })).status).toBe(200);
+    expect((await signIn(login, PASSWORD)).status).toBe(401);
+    expect((await signIn(login, "new-password-1234")).status).toBe(200);
+    for (let i = 0; i < 10; i++) await signIn(login, "wrong");
+    expect((await signIn(login, "new-password-1234")).status).toBe(429);
+  });
+  it("비밀번호를 확인한 뒤 탈퇴하면 다시 로그인할 수 없다", async () => {
+    const login = await signUp();
+    expect((await call("DELETE", "/api/me", { password: "wrong" })).status).toBe(400);
+    expect((await call("DELETE", "/api/me", { password: PASSWORD })).status).toBe(200);
+    expect((await signIn(login, PASSWORD)).status).toBe(401);
+  });
+  it("회원 기능의 키가 없으면 가입을 받지 않는다", async () => {
+    vi.stubEnv("SUPABASE_SECRET_KEY", "");
+    await expect(signUp()).rejects.toThrow("503");
+  });
+});
+
+describe("관리자", () => {
+  const P = "/api/admin/users";
+  const setup = async () => {
+    const login = await signUp();
+    const member = jar;
+    await signIn("admin@example.com");
+    const { accounts } = (await call("GET", P)).data as { accounts: { id: string; login: string; admin: boolean }[] };
+    return { login, member, admin: jar, accounts, id: accounts.find((a) => a.login === login)!.id };
+  };
+  it("사용을 중지하면 이미 로그인한 화면도 바로 막히고, 다시 풀 수 있다", async () => {
+    const { id, member, admin } = await setup();
+    expect((await call("POST", `${P}/${id}`, { action: "disable" })).status).toBe(200);
+    switchBrowser(member);
+    expect((await call("GET", "/api/students")).status).toBe(401);
+    switchBrowser(admin);
+    await call("POST", `${P}/${id}`, { action: "enable" });
+    switchBrowser(member);
+    expect((await call("GET", "/api/students")).status).toBe(200);
+  });
+  it("재설정한 비밀번호로는 새 비밀번호로 바꾸기 전까지 자료를 볼 수 없다", async () => {
+    const { id, login } = await setup();
+    const { password } = (await call("POST", `${P}/${id}`, { action: "reset" })).data;
+    expect((await signIn(login, password)).data.mustChange).toBe(true);
+    expect((await call("GET", "/api/students")).data.code).toBe("password_change_required");
+    expect((await call("POST", "/api/auth/password", { current: password, next: PASSWORD })).status).toBe(200);
+    await signIn(login, PASSWORD);
+    expect((await call("GET", "/api/students")).status).toBe(200);
+  });
+  it("관리자 계정은 바꾸거나 지울 수 없고, 관리자에게도 회원의 학생은 보이지 않는다", async () => {
+    const { accounts, member, admin } = await setup();
+    switchBrowser(member);
+    await addStudent();
+    switchBrowser(admin);
+    expect((await call("GET", "/api/students")).data.students).toEqual([]);
+    const self = accounts.find((a) => a.admin)!;
+    expect((await call("POST", `${P}/${self.id}`, { action: "disable" })).status).toBe(403);
+    expect((await call("DELETE", `${P}/${self.id}`, { confirm: self.login })).status).toBe(403);
+  });
+  it("아이디를 정확히 적어야 탈퇴 처리하고, 없는 계정은 404", async () => {
+    const { id, login } = await setup();
+    expect((await call("DELETE", `${P}/${id}`, { confirm: "다른아이디" })).status).toBe(400);
+    expect((await call("DELETE", `${P}/${id}`, { confirm: login })).status).toBe(200);
+    expect((await call("POST", `${P}/${id}`, { action: "reset" })).status).toBe(404);
+  });
+  it("시연용 계정은 비밀번호 변경과 탈퇴를 할 수 없다", async () => {
+    await setup();
+    const { login, password } = (await call("POST", P)).data;
+    expect((await signIn(login, password)).data.mustChange).toBe(false);
+    expect((await call("POST", "/api/auth/password", { current: password, next: PASSWORD })).status).toBe(403);
+    expect((await call("DELETE", "/api/me", { password })).status).toBe(403);
+  });
+});
+
+describe("화면 주소의 관문", () => {
+  const visit = async (path: string) => {
+    const res = await proxy(new NextRequest(`http://localhost${path}`, { headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } }));
+    const to = res.headers.get("location");
+    return to ? new URL(to).pathname : "열림";
+  };
+  it("로그인 전에는 로그인 화면으로, 일반 회원은 관리자 화면에서 학생 화면으로 보낸다", async () => {
+    expect(await visit("/students")).toBe("/login");
+    await signUp();
+    expect(await visit("/students")).toBe("열림");
+    expect(await visit("/admin")).toBe("/students");
+    await signIn("admin@example.com");
+    expect(await visit("/admin")).toBe("열림");
+  });
+  it("비밀번호를 바꿔야 하면 내 계정으로, 설정이 없으면 로그인 화면으로 보낸다", async () => {
+    const login = await signUp();
+    await signIn("admin@example.com");
+    const { accounts } = (await call("GET", "/api/admin/users")).data;
+    const id = accounts.find((a: { login: string }) => a.login === login).id;
+    const admin = jar;
+    const { password } = (await call("POST", `/api/admin/users/${id}`, { action: "reset" })).data;
+    await signIn(login, password);
+    expect(await visit("/students")).toBe("/account");
+    expect(await visit("/account")).toBe("열림");
+    const member = jar;
+    switchBrowser(admin);
+    await call("POST", `/api/admin/users/${id}`, { action: "disable" });
+    switchBrowser(member);
+    expect(await visit("/account")).toBe("/login");
+    vi.stubEnv("SUPABASE_URL", "");
+    expect(await visit("/account")).toBe("/login");
+  });
+});

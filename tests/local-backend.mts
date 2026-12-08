@@ -7,7 +7,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { createDb } from "./db-setup.mts";
 
-const PORT = 54399;
+const PORT = Number(process.env.LOCAL_BACKEND_PORT ?? 54399);
 const SECRET = "local-secret"; // 로컬 대역 전용 값. 실제 키가 아니다.
 interface LocalUser { id: string; email: string; password: string; app_metadata?: Record<string, unknown>; banned?: boolean; created_at?: string; last_sign_in_at?: string }
 const USERS: LocalUser[] = [
@@ -41,7 +41,7 @@ const NARRATIVE = { summary: "(로컬 가짜 응답) 이달의 요약입니다."
 const db = await createDb();
 for (const u of USERS) await db.query("insert into auth.users (id, email) values ($1, $2)", [u.id, u.email]);
 
-createServer(async (req, res) => {
+export const server = createServer(async (req, res) => {
   const url = new URL(req.url!, `http://localhost:${PORT}`);
   const q = url.searchParams;
   const chunks: Buffer[] = [];

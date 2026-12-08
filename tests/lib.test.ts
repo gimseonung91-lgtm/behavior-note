@@ -229,6 +229,11 @@ describe("보고서가 오래됐는지", () => {
     ["전략", { strategy_ids: ["fct"] }],
     ["건강 단서", { setting_event: "배가 아프다고 함" }],
   ])("%s만 바꿔도 알린다", (_, over) => expect(isStale(saved, computeStats([rec(over)], []))).toBe(true));
+  it("예전에 저장해 항목이 빠진 통계는 있는 항목만 비교한다", () => {
+    const old: Partial<MonthlyStats> = { records: 1, incidents: 2, prevIncidents: 0, byPlace: saved.byPlace };
+    expect(isStale(old, saved)).toBe(false);
+    expect(isStale(old, computeStats([rec({ place: "급식실" })], []))).toBe(true);
+  });
   it("DB 를 거쳐 키 순서가 바뀌거나 기록을 읽은 순서가 달라도 잘못 알리지 않는다", () => {
     const rows = [rec({ place: "교실", strategy_ids: ["fct"] }), rec({ place: "급식실", strategy_ids: ["choice"] })];
     const now = computeStats(rows, []);
