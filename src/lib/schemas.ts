@@ -22,7 +22,10 @@ export const analyzeSchema = z.object({
   confirmNames,
 });
 
-export const replacementSchema = z.object({ behavior: required(200, "대체행동을"), how: text(400) });
+export const replacementSchema = z.object({ behavior: required(200, "대체행동을"), how: text(400),
+  /** 이 상황이 시작되어 끝날 때까지 학생이 스스로 쓴 횟수. null 이나 빈 값은 "보지 못함", 0 은 "쓰지 않음"이라 서로 다르다. */
+  used: z.number().int("횟수는 정수로 적어 주세요.").min(0).max(200).nullable().optional(),
+});
 
 /** AI 가 돌려줘야 하는 형식. 같은 스키마로 요청하고 다시 검증한다. */
 export const aiDraftSchema = z.object({

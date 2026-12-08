@@ -14,7 +14,7 @@ export const POST = route(async () => {
       const { error: saveError } = await supabase.rpc("save_record", {
         p_id: null,
         p_record: { student_id: data![0].id, occurred_at: localInputToIso(`${schoolDayBefore(r.ago)}T${r.time}`), place: r.place, raw_text: r.raw, setting_event: r.se ?? "", antecedent: r.a, behavior: r.b, consequence: r.c, frequency: r.n ?? 1, duration_min: r.min ?? null, intensity: r.level ?? 1 },
-        p_analysis: { source: "sample", ai_draft: null, function: r.fn, confidence: "medium", rationale: r.why, replacement_behaviors: [{ behavior: r.alt[0], how: r.alt[1] }], strategy_ids: r.st, needs_check: [], teacher_note: "" },
+        p_analysis: { source: "sample", ai_draft: null, function: r.fn, confidence: "medium", rationale: r.why, replacement_behaviors: [{ behavior: r.alt[0], how: r.alt[1], used: r.used ?? null }], strategy_ids: r.st, needs_check: [], teacher_note: "" },
       });
       dbCheck(saveError);
     }

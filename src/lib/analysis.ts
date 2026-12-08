@@ -55,4 +55,12 @@ export const DEFAULT_REPLACEMENTS: Record<FunctionKey, { behavior: string; how: 
   unclear: [],
 };
 
+type Replacement = { behavior: string; how: string; used?: number | null };
+/** 기능을 바꿀 때의 대체행동. 횟수를 적은 항목은 관찰 자료이므로 남기고, 같은 항목은 두 번 넣지 않는다. */
+export function replacementsFor(fn: FunctionKey, current: Replacement[]): Replacement[] {
+  const kept = current.filter((x) => x.used != null);
+  const added = DEFAULT_REPLACEMENTS[fn].filter((d) => !kept.some((k) => k.behavior.trim() === d.behavior));
+  return [...added.slice(0, 5 - kept.length), ...kept];
+}
+
 export const strategyTitles = (ids: string[]) => ids.map((id) => getStrategy(id)?.title).filter((t): t is string => !!t);

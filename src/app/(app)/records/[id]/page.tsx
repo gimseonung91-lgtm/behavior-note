@@ -69,7 +69,7 @@ export default function RecordPage() {
           <p className="text-sm text-muted">확신 수준 {CONFIDENCES[r.confidence]} · {SOURCE_LABEL[r.source]}{changedFrom && ` · AI 초안의 '${changedFrom}'에서 교사가 변경`}</p>
         </div>
         {r.rationale && <p className="whitespace-pre-wrap">{r.rationale}</p>}
-        {r.replacement_behaviors.length > 0 && <div><h3 className="font-bold">대체행동</h3><ul className="mt-2 space-y-3">{r.replacement_behaviors.map((x, i) => <li key={i} className="border-l-4 border-brand pl-3"><p className="font-semibold">{x.behavior}</p><p>{x.how}</p></li>)}</ul></div>}
+        {r.replacement_behaviors.length > 0 && <div><h3 className="font-bold">대체행동</h3><ul className="mt-2 space-y-3">{r.replacement_behaviors.map((x, i) => <li key={i} className="border-l-4 border-brand pl-3"><p className="font-semibold">{x.behavior}</p><p>{x.how}</p>{x.used != null && <p className="text-sm text-muted">이 상황에서 스스로 쓴 횟수 {x.used}회</p>}</li>)}</ul></div>}
         {r.strategy_ids.length > 0 && <div><h3 className="font-bold">지원 전략</h3><div className="mt-2 space-y-4">{r.strategy_ids.map((s) => <StrategyItem key={s} id={s} />)}</div></div>}
         {r.needs_check.length > 0 && <div><h3 className="font-bold">더 확인할 점</h3><ul className="mt-1 list-disc pl-5">{r.needs_check.map((q) => <li key={q}>{q}</li>)}</ul></div>}
         {r.teacher_note && <div><h3 className="font-bold">교사 메모</h3><p className="whitespace-pre-wrap">{r.teacher_note}</p></div>}

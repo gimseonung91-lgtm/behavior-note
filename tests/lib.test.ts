@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasHealthClue, needsSafetyNotice, refineDraft, suggestStrategies } from "@/lib/analysis";
+import { DEFAULT_REPLACEMENTS, hasHealthClue, needsSafetyNotice, refineDraft, replacementsFor, suggestStrategies } from "@/lib/analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
 import { flagsOf, generatePassword, signupSchema, toEmail, toLoginId } from "@/lib/accounts";
 import { signupLimit } from "@/lib/server/attempts";
@@ -7,10 +7,10 @@ import { checkSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
 import { DISABILITY_GUIDES, STRATEGIES, strategiesFor } from "@/lib/knowledge/strategies";
-import { templateNarrative } from "@/lib/narrative";
+import { replacementNote, templateNarrative } from "@/lib/narrative";
 import { checkPrivacy, maskAliases } from "@/lib/privacy";
-import type { AiDraft } from "@/lib/schemas";
-import { computeStats, type StatRecord } from "@/lib/stats";
+import { replacementSchema, type AiDraft } from "@/lib/schemas";
+import { computeStats, isStale, type MonthlyStats, type StatRecord } from "@/lib/stats";
 import { localInputToIso, monthRange, schoolDayBefore, shiftMonth, toKst } from "@/lib/time";
 
 describe("개인정보 점검", () => {
@@ -154,5 +154,56 @@ describe("근거 자료", () => {
       expect(s.sources.length).toBeGreaterThan(0);
       for (const id of s.sources) expect(SOURCES).toHaveProperty(id);
     }
+  });
+});
+
+describe("대체행동 횟수", () => {
+  const rec = (frequency: number, ...used: (number | null | undefined)[]): StatRecord => ({ occurred_at: "2026-12-07T01:00:00Z", place: "교실", frequency, intensity: 1, duration_min: null, function: "escape", strategy_ids: [], replacement_behaviors: used.map((u) => ({ used: u })) });
+  it("적지 않은 기록은 빼고 0회는 센다. 문제행동도 같은 기록에서만 센다", () => {
+    const s = computeStats([rec(3, 2, null), rec(4, 0), rec(9, null), rec(9)], [rec(6, 0), rec(5, undefined)]);
+    expect(s.replacement).toEqual({ records: 2, uses: 2, incidents: 7 });
+    expect(s.prevReplacement).toEqual({ records: 1, uses: 0, incidents: 6 });
+    expect(s.incidents).toBe(25);
+  });
+  it("확인한 기록이 있을 때만 보고서에 쓰고 효과로 단정하지 않는다", () => {
+    const text = templateNarrative("2026-12", computeStats([rec(3, 2)], [rec(6, 0)]));
+    expect(text).toContain("기록 1건에서 대체행동은 2회, 문제행동은 3회");
+    expect(text).toContain("지난달에는 1건에서 대체행동 0회, 문제행동 6회");
+    expect(text).toContain("단정하지 않습니다");
+    expect(templateNarrative("2026-12", computeStats([rec(3)], []))).not.toContain("[대체행동 사용]");
+  });
+  it("서버는 빈 값과 0을 받고 음수와 소수는 거른다", () => {
+    const ok = (used?: unknown) => replacementSchema.safeParse({ behavior: "요청", how: "", used }).success;
+    expect([ok(), ok(null), ok(0), ok(200)]).toEqual([true, true, true, true]);
+    expect([ok(-1), ok(1.5), ok(201), ok("2")]).toEqual([false, false, false, false]);
+  });
+  it("확인한 기록이 적으면 글에도 한계를 쓴다", () => {
+    const note = (n: number) => replacementNote(computeStats(Array.from({ length: n }, () => rec(1, 1)), []));
+    expect(note(1)).toContain("1건뿐이어서");
+    expect(note(5)).not.toContain("뿐이어서");
+    expect(note(5)).toContain("문제행동이 없던 때");
+  });
+  it("글에 쓰인 숫자가 바뀌면 지난달 숫자라도 오래된 글로 알린다", () => {
+    const saved = computeStats([rec(3, 2)], [rec(6, 0)]);
+    expect(isStale(saved, computeStats([rec(3, 2)], [rec(6, 0)]))).toBe(false);
+    expect(isStale(saved, computeStats([rec(3, 1)], [rec(6, 0)]))).toBe(true);
+    expect(isStale(saved, computeStats([rec(3, 2)], [rec(6, 1)]))).toBe(true);
+    expect(isStale(saved, computeStats([rec(3, 2)], [rec(7, 0)]))).toBe(true);
+    // DB 의 jsonb 는 키 순서를 바꾼다.
+    expect(isStale({ ...saved, byFunction: Object.fromEntries(Object.entries(saved.byFunction).reverse()) as typeof saved.byFunction }, saved)).toBe(false);
+  });
+  it("이 기능이 생기기 전에 저장한 보고서도 열린다", () => {
+    const old: Partial<MonthlyStats> = { ...computeStats([rec(3)], []) };
+    delete old.replacement;
+    delete old.prevReplacement;
+    expect(isStale(old, computeStats([rec(3)], []))).toBe(false);
+    expect(isStale(old, computeStats([rec(3, 0)], []))).toBe(true);
+  });
+  it("기능을 바꿔도 횟수를 적은 대체행동은 남기고 같은 항목을 두 번 넣지 않는다", () => {
+    const counted = { ...DEFAULT_REPLACEMENTS.escape[0], used: 0 };
+    const attention = replacementsFor("attention", [counted, { behavior: "세지 않음", how: "" }]);
+    expect(attention).toEqual([DEFAULT_REPLACEMENTS.attention[0], counted]);
+    expect(replacementsFor("escape", attention)).toEqual([counted]);
+    expect(replacementsFor("attention", Array.from({ length: 5 }, (_, i) => ({ behavior: `행동${i}`, how: "", used: 1 })))).toHaveLength(5);
   });
 });

@@ -30,7 +30,7 @@ export interface RecordDetail {
   function: FunctionKey;
   confidence: Confidence;
   rationale: string;
-  replacement_behaviors: { behavior: string; how: string }[];
+  replacement_behaviors: { behavior: string; how: string; used?: number | null }[];
   strategy_ids: string[];
   needs_check: string[];
   teacher_note: string;

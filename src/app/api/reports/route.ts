@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { strategiesFor } from "@/lib/knowledge/strategies";
 import { FUNCTION_KEYS } from "@/lib/constants";
-import { limitNote, nextSteps, templateNarrative } from "@/lib/narrative";
+import { limitNote, nextSteps, replacementNote, templateNarrative } from "@/lib/narrative";
 import { reportQuerySchema, reportSaveSchema } from "@/lib/schemas";
 import { generate } from "@/lib/server/gemini";
 import { ApiError, dbCheck, guardPrivacy, readJson, route } from "@/lib/server/http";
 import { REPORT_SYSTEM, reportPrompt } from "@/lib/server/prompts";
 import { requireUser, type Supabase } from "@/lib/server/supabase";
-import { computeStats, type StatRecord } from "@/lib/stats";
+import { computeStats, isStale, type StatRecord } from "@/lib/stats";
 import { monthRange, shiftMonth } from "@/lib/time";
 import type { Student } from "@/lib/types";
 
@@ -44,7 +44,7 @@ export const GET = route(async (req) => {
   const { data, error } = await supabase.from("monthly_reports").select("*").eq("student_id", q.student_id).eq("month", q.month);
   dbCheck(error);
   const report = data?.[0] ?? null;
-  const stale = !!report && (report.stats.incidents !== stats.incidents || report.stats.records !== stats.records || JSON.stringify(Object.entries(report.stats.byFunction).sort()) !== JSON.stringify(Object.entries(stats.byFunction).sort()));
+  const stale = !!report && isStale(report.stats, stats);
   return { stats, report, stale };
 });
 
@@ -66,7 +66,8 @@ export const POST = route(async (req) => {
       const n = await generate(supabase, { system: REPORT_SYSTEM, prompt: reportPrompt(student, q.month, stats), schema: narrativeSchema });
       const allowed = FUNCTION_KEYS.filter((k) => stats.recordsByFunction[k]).flatMap((k) => strategiesFor(k) as string[]);
       const picked = [...new Set(n.strategy_ids)].filter((id) => allowed.includes(id)).slice(0, 4);
-      narrative = `[이달의 요약]\n${n.summary}\n\n[행동의 기능과 발생 상황]\n${n.interpretation} ${limitNote(stats)}\n\n[다음 달 지원 방향]\n${nextSteps(stats, picked.length ? picked : undefined)}`;
+      const replacement = replacementNote(stats);
+      narrative = `[이달의 요약]\n${n.summary}\n\n[행동의 기능과 발생 상황]\n${n.interpretation} ${limitNote(stats)}${replacement && `\n\n[대체행동 사용]\n${replacement}`}\n\n[다음 달 지원 방향]\n${nextSteps(stats, picked.length ? picked : undefined)}`;
       source = "ai";
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;

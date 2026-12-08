@@ -23,14 +23,14 @@ r=await call('POST','/api/analyze',{student_id:sid,text:'짧음'});ok('짧은 �
 r=await call('POST','/api/analyze',{student_id:sid,text:'AI장애 상황에서 초록이 소리를 질렀다'});ok('AI 장애 503',r.s===503&&r.j.code==='ai_unavailable',r);
 r=await call('POST','/api/analyze',{student_id:sid,text:'초록이 받아쓰기를 하자 책상 밑으로 들어갔다'});ok('AI 초안(전략 걸러짐·확신 하향)',r.s===200&&r.j.draft.confidence==='medium'&&r.j.draft.strategy_ids.join()==='fct,choice',r);
 const d=r.j?.draft;const {setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity,...an}=d;
-const payload={record:{student_id:sid,occurred_at:new Date(Date.now()-3600e3).toISOString(),raw_text:'초록이 받아쓰기',setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity},analysis:{...an,source:'ai',ai_draft:d,teacher_note:''}};
+const payload={record:{student_id:sid,occurred_at:new Date(Date.now()-3600e3).toISOString(),raw_text:'초록이 받아쓰기',setting_event,antecedent,behavior,consequence,place,frequency,duration_min,intensity},analysis:{...an,source:'ai',ai_draft:d,teacher_note:'',replacement_behaviors:an.replacement_behaviors.map((x,i)=>({...x,used:i?null:2}))}};
 r=await call('POST','/api/records',{...payload,record:{...payload.record,antecedent:''}});ok('A 누락 400',r.s===400,r);
 r=await call('POST','/api/records',payload);ok('기록 저장',r.s===200&&r.j.id,r);const rid=r.j?.id;
 r=await call('PUT','/api/records/'+rid,{...payload,analysis:{...payload.analysis,function:'attention',strategy_ids:['ncr']}});ok('기록 수정',r.s===200,r);
 r=await call('GET','/api/records/'+rid);ok('초안 보존',r.j?.record?.function==='attention'&&r.j.record.ai_draft.function==='escape',r);
 const month=new Date(Date.now()+9*3600e3-3600e3).toISOString().slice(0,7);const q=`?student_id=${sid}&month=${month}`;
-r=await call('GET','/api/reports'+q);ok('통계',r.j?.stats?.records===1&&r.j.report===null,r);
-r=await call('POST','/api/reports',{student_id:sid,month});ok('보고서 생성',r.j?.report?.source==='ai',r);
+r=await call('GET','/api/reports'+q);ok('통계',r.j?.stats?.records===1&&r.j.report===null,r);ok('대체행동 횟수 집계',r.j?.stats?.replacement?.uses===2&&r.j.stats.replacement.records===1,r);
+r=await call('POST','/api/reports',{student_id:sid,month});ok('보고서 생성',r.j?.report?.source==='ai',r);ok('보고서에 대체행동 문장',r.j?.report?.narrative.includes('대체행동은 2회'),r);
 r=await call('GET','/api/reports'+q);ok('다시 읽어도 최신',r.j?.stale===false,r);
 r=await call('PUT','/api/reports',{student_id:sid,month,narrative:'고친 글'});ok('보고서 수정',r.j?.report?.source==='edited',r);
 const mine=jar;jar={};await call('POST','/api/auth/login',{login:'other@example.com',password:'local-only'});

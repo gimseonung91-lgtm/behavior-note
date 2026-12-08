@@ -32,6 +32,28 @@ function Bars({ title, rows }: { title: string; rows: { label: string; count: nu
   );
 }
 
+/** 같은 기록에서 센 두 횟수만 나란히 보여 준다. 확인하지 않은 기록은 넣지 않는다. */
+function ReplacementTable({ stats: s }: { stats: MonthlyStats }) {
+  const rows = [["지난달", s.prevReplacement], ["이달", s.replacement]] as const;
+  const empty = !s.replacement.records && !s.prevReplacement.records;
+  return (
+    <section className={`sheet break-inside-avoid ${empty ? "no-print" : ""}`} aria-labelledby="alt-h">
+      <h2 id="alt-h" className="text-xl font-bold">대체행동과 문제행동</h2>
+      {empty
+        ? <p className="mt-2 text-muted">대체행동을 쓴 횟수를 적은 기록이 없습니다. 기록을 쓸 때 &lsquo;스스로 쓴 횟수&rsquo;를 적으면 지난달과 나란히 볼 수 있습니다.</p>
+        : (
+          <>
+            <table className="mt-3 w-full text-left tabular-nums">
+              <thead><tr className="border-b border-line text-sm text-muted"><th className="py-2 font-normal">기간</th><th className="py-2 font-normal">확인한 기록</th><th className="py-2 font-normal">대체행동</th><th className="py-2 font-normal">문제행동</th></tr></thead>
+              <tbody>{rows.map(([label, t]) => <tr key={label} className="border-b border-line"><th scope="row" className="py-2 font-semibold">{label}</th>{t.records ? <><td>{t.records}건</td><td>{t.uses}회</td><td>{t.incidents}회</td></> : <td colSpan={3} className="text-muted">확인한 기록 없음</td>}</tr>)}</tbody>
+            </table>
+            <p className="mt-3 text-sm text-muted">학생이 스스로 쓴 횟수를 적은 기록만 세고, 대체행동이 여러 가지면 합한 값입니다. 문제행동이 없던 때에 쓴 대체행동은 들어 있지 않으므로 중재 효과로 단정하지 않습니다.</p>
+          </>
+        )}
+    </section>
+  );
+}
+
 function tilesOf(s: MonthlyStats) {
   const diff = s.incidents - s.prevIncidents;
   const change = !s.prevIncidents ? "지난달 기록 없음" : diff === 0 ? "지난달과 같음" : `지난달보다 ${Math.abs(diff)}회 ${diff > 0 ? "증가" : "감소"}`;
@@ -99,6 +121,7 @@ function Report({ student, month }: { student: Student; month: string }) {
           <div><h3 className="mb-2 font-bold">자주 선택한 전략</h3><ul className="list-disc pl-5">{strategyTitles(s.topStrategies).map((t) => <li key={t}>{t}</li>)}</ul></div>
         </section>
       )}
+      {s.records > 0 && <ReplacementTable stats={s} />}
       {(s.records > 0 || report) && (
         <section className="sheet" aria-labelledby="opinion">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="opinion" className="text-xl font-bold">종합 의견</h2>{report && <span className="no-print chip">{SOURCE[report.source]}</span>}</div>

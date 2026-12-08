@@ -17,6 +17,8 @@ interface SampleRecord {
   fn: FunctionKey;
   why: string;
   alt: [string, string];
+  /** 이 상황에서 대체행동을 스스로 쓴 횟수. 없으면 확인하지 않은 기록이다. */
+  used?: number;
   st: StrategyId[];
 }
 export interface SampleStudent {
@@ -33,10 +35,10 @@ export const SAMPLE_STUDENTS: SampleStudent[] = [
   {
     alias: "예시-구름", disability: "asd", school_level: "elementary", communication: "aac",
     records: [
-      { ago: 1, time: "10:20", place: "교실", raw: "수학 학습지를 주자 소리를 지르며 책상을 쳤다. 학습지를 치우니 조용해졌다.", a: "교사가 수학 학습지를 책상에 놓음", b: "큰 소리를 내며 손바닥으로 책상을 3회 침", c: "교사가 학습지를 치우자 행동이 멈춤", n: 3, min: 2, level: 2, fn: "escape", why: "과제 제시 직후 행동이 나타나고 과제가 사라지자 멈췄으므로 과제 회피 기능일 가능성이 있습니다.", alt: escapeAlt, st: ["fct", "choice", "predict"] },
-      { ago: 5, time: "10:35", place: "교실", raw: "쓰기 활동을 시작하자 공책을 밀어냈다. 쉬게 하니 자리에 앉았다.", se: "전날 잠을 적게 잤다고 보호자가 알림", a: "쓰기 활동 시작을 안내함", b: "공책을 책상 밖으로 2회 밀어냄", c: "교사가 쉬는 자리로 안내함", n: 2, min: 3, level: 1, fn: "escape", why: "쓰기 과제 뒤에 나타나고 휴식이 뒤따랐습니다. 수면 부족이 과제의 부담을 높였을 수 있습니다.", alt: escapeAlt, st: ["curriculum", "fct"] },
+      { ago: 1, time: "10:20", place: "교실", raw: "수학 학습지를 주자 소리를 지르며 책상을 쳤다. 그러다 '쉬고 싶어요' 카드를 두 번 건넸다. 학습지를 치우니 조용해졌다.", a: "교사가 수학 학습지를 책상에 놓음", b: "큰 소리를 내며 손바닥으로 책상을 3회 침", c: "교사가 학습지를 치우자 행동이 멈춤", n: 3, min: 2, level: 2, fn: "escape", why: "과제 제시 직후 행동이 나타나고 과제가 사라지자 멈췄으므로 과제 회피 기능일 가능성이 있습니다.", alt: escapeAlt, used: 2, st: ["fct", "choice", "predict"] },
+      { ago: 5, time: "10:35", place: "교실", raw: "쓰기 활동을 시작하자 공책을 밀어냈다. '쉬고 싶어요' 카드를 한 번 건네서 쉬게 하니 자리에 앉았다.", se: "전날 잠을 적게 잤다고 보호자가 알림", a: "쓰기 활동 시작을 안내함", b: "공책을 책상 밖으로 2회 밀어냄", c: "교사가 쉬는 자리로 안내함", n: 2, min: 3, level: 1, fn: "escape", why: "쓰기 과제 뒤에 나타나고 휴식이 뒤따랐습니다. 수면 부족이 과제의 부담을 높였을 수 있습니다.", alt: escapeAlt, used: 1, st: ["curriculum", "fct"] },
       { ago: 12, time: "12:20", place: "급식실", raw: "급식실에서 귀를 막고 몸을 앞뒤로 흔들었다. 주변에서 반응하지 않아도 계속했다.", a: "급식실이 붐비고 소리가 커짐", b: "두 손으로 귀를 막고 몸을 앞뒤로 흔듦", c: "주변 반응이 없었고 행동이 계속됨", min: 6, level: 1, fn: "sensory", why: "주변 반응과 관계없이 이어져 감각 조절 기능일 가능성이 있습니다. 소음을 피하려는 회피 기능도 함께 확인합니다.", alt: ["소음 차단 헤드폰을 스스로 쓰기", "급식실에 가기 전에 헤드폰을 고르게 합니다."], st: ["matched", "enrich"] },
-      { ago: 33, time: "10:10", place: "교실", raw: "읽기 과제를 주자 책상을 여러 번 쳤다. 과제를 줄여 주었다.", a: "읽기 과제를 제시함", b: "손바닥으로 책상을 6회 침", c: "교사가 과제의 양을 줄임", n: 6, min: 4, level: 2, fn: "escape", why: "과제 제시 뒤에 나타나고 과제가 줄어들어 회피 기능일 가능성이 있습니다.", alt: escapeAlt, st: ["curriculum", "choice"] },
+      { ago: 33, time: "10:10", place: "교실", raw: "읽기 과제를 주자 책상을 여러 번 쳤다. 과제를 줄여 주었다. 카드는 쓰지 않았다.", a: "읽기 과제를 제시함", b: "손바닥으로 책상을 6회 침", c: "교사가 과제의 양을 줄임", n: 6, min: 4, level: 2, fn: "escape", why: "과제 제시 뒤에 나타나고 과제가 줄어들어 회피 기능일 가능성이 있습니다.", alt: escapeAlt, used: 0, st: ["curriculum", "choice"] },
     ],
   },
   {
