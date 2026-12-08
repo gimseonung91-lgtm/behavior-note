@@ -12,7 +12,8 @@
 1. **ABC 변환**: "학습지를 주자 소리를 질렀다" 같은 글을 선행사건(A), 행동(B), 후속결과(C)로 나눕니다.
 2. **기능 가설과 대체행동**: 관심, 회피, 물건·활동, 감각, 신체적 불편, 판단 보류 가운데 하나로 추론하고 같은 기능의 대체행동과 지원 전략을 제안합니다. 교사가 고쳐서 확정합니다.
 3. **월별 보고서**: 기능, 주, 시간대, 장소, 요일별 횟수를 계산하고 종합 의견을 만듭니다. 인쇄하거나 PDF로 저장할 수 있습니다.
-4. **중재 자료실**: 자폐성장애, 지적장애, 정서·행동장애, ADHD의 지원 방법과 출처를 봅니다.
+4. **대체행동 비교**: 학생이 대체행동을 스스로 쓴 횟수를 적으면, 같은 기록의 문제행동 횟수와 지난달·이달로 나란히 보여 줍니다. 적지 않은 기록은 세지 않고, 효과로 단정하지 않습니다.
+5. **중재 자료실**: 자폐성장애, 지적장애, 정서·행동장애, ADHD의 지원 방법과 출처를 봅니다.
 
 AI가 응답하지 않아도 직접 작성, 저장, 통계, 기본 보고서는 동작합니다.
 
@@ -74,6 +75,7 @@ returning email;
 
 ```bash
 npm test && npm run typecheck && npm run lint && npm run build
+npm run guard   # 키, 전화번호 형식, 올리면 안 되는 문서가 있는지 저장소 전체를 검사
 ```
 
 계정과 키 없이 화면을 보려면 `npm run backend:local`로 대역 서버를 켜고, `SUPABASE_URL`과 `GOOGLE_GEMINI_BASE_URL`을 `http://localhost:54399`로, `SUPABASE_SECRET_KEY`를 `local-secret`으로, 나머지 키를 아무 값으로 두고 3100번 포트로 실행합니다. `npm run test:e2e`는 이 상태에서 기록 흐름과 계정 권한을 점검합니다. 이때 AI 응답은 정해진 가짜 문장입니다.
@@ -106,5 +108,18 @@ src/app/api          서버 API
 src/lib              개인정보 점검, 통계, 분석 규칙, 중재 근거
 src/lib/server       DB·AI 연결(서버 전용)
 supabase/migrations  DB 스키마와 접근 규칙
-.claude              스킬과 검토 에이전트
+.claude/skills/behavior-note-guard  개발용 플러그인(훅, 스킬, 검토 에이전트)
 ```
+
+## 개발에 쓴 Claude Code 구성
+
+배포된 앱에는 들어가지 않고, 앱을 고칠 때만 쓰는 도구입니다. 고른 이유와 실제 결과는 [AI 활용 기록](docs/ai-log.md)에 있습니다.
+
+| 기능 | 파일 | 역할 |
+|---|---|---|
+| CLAUDE.md | [CLAUDE.md](CLAUDE.md) | 개인정보, 근거, 표현, 보안 규칙 |
+| 플러그인 | [behavior-note-guard](.claude/skills/behavior-note-guard/README.md) | 아래 구성을 하나로 묶음 |
+| 훅 | [hooks.json](.claude/skills/behavior-note-guard/hooks/hooks.json) | 저장과 커밋 때 키와 개인정보 형식을 자동 검사 |
+| 스킬 | [add-evidence](.claude/skills/behavior-note-guard/skills/add-evidence/SKILL.md) | 직접 확인한 문헌만 근거에 추가 |
+| 서브에이전트 | [agents](.claude/skills/behavior-note-guard/agents) | 읽기 전용 검토자 세 명 |
+| 멀티에이전트 | [team-review](.claude/skills/behavior-note-guard/skills/team-review/SKILL.md) | 세 검토자가 동시에 보고 진행자가 채택·보류·기각을 정함 |
