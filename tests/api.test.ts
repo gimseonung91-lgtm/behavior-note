@@ -229,6 +229,13 @@ describe("계정", () => {
     await call("POST", "/api/auth/logout");
     expect((await call("GET", "/api/students")).status).toBe(401);
   });
+  it("계정 서버가 멈춰도 로그아웃하면 이 브라우저의 로그인 정보는 지운다", async () => {
+    await signUp();
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => (String(u).includes("/auth/v1/logout") ? Response.json({ msg: "x" }, { status: 500 }) : real(u, init)));
+    expect((await call("POST", "/api/auth/logout")).status).toBe(200);
+    expect(jar.size).toBe(0);
+  });
   it("비밀번호를 바꾸면 예전 비밀번호를 쓸 수 없고, 10번 틀리면 맞아도 잠시 막는다", async () => {
     const login = await signUp();
     expect((await call("POST", "/api/auth/password", { current: "wrong", next: "new-password-1234" })).status).toBe(400);
@@ -262,6 +269,48 @@ describe("계정", () => {
     const seen = countChecks();
     await atOnce(50, () => call(method, path, body));
     expect(seen.count).toBe(10);
+  });
+  it("여러 사람이 맞는 비밀번호로 한꺼번에 로그인하면 모두 들어간다", async () => {
+    const login = await signUp();
+    switchBrowser();
+    const tries = await atOnce(30, () => call("POST", "/api/auth/login", { login, password: PASSWORD }));
+    expect(tries.map((t) => t.status)).toEqual(Array(30).fill(200));
+  });
+  it("확인하는 사이에 다른 로그인이 성공해도 틀린 횟수를 빠뜨리지 않는다", async () => {
+    const login = await signUp();
+    switchBrowser();
+    const real = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    let checks = 0;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
+      if (String(u).includes("/auth/v1/token")) { checks++; if (String(init?.body).includes("slow-wrong")) await held; }
+      return real(u, init);
+    });
+    const slow = atOnce(6, () => call("POST", "/api/auth/login", { login, password: "slow-wrong" }));
+    await vi.waitFor(() => expect(checks).toBe(6));
+    expect((await call("POST", "/api/auth/login", { login, password: PASSWORD })).status).toBe(200);
+    release();
+    await slow;
+    checks = 0;
+    await atOnce(20, () => call("POST", "/api/auth/login", { login, password: "wrong" }));
+    expect(checks).toBe(4);
+  });
+  it("계정 서버 장애가 앞서 틀린 횟수를 더 오래 남기지 않는다", async () => {
+    const login = await signUp();
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now");
+    const real = globalThis.fetch;
+    const at = (minutes: number) => clock.mockReturnValue(start + minutes * 60_000);
+    at(0);
+    for (let i = 0; i < 9; i++) await signIn(login, "wrong");
+    at(9);
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => (String(u).includes("/auth/v1/token") ? Response.json({ msg: "x" }, { status: 500 }) : real(u, init)));
+    expect((await signIn(login, PASSWORD)).status).toBe(503);
+    vi.stubGlobal("fetch", real);
+    at(11);
+    expect((await signIn(login, "wrong")).status).toBe(401);
+    expect((await signIn(login, PASSWORD)).status).toBe(200);
   });
   it("맞는 비밀번호로 여러 번 로그인하거나 비밀번호를 바꿔도 막히지 않는다", async () => {
     const login = await signUp();
@@ -357,7 +406,17 @@ describe("로그인 유지와 브라우저 보안 설정", () => {
     for (const o of cookieOptions) expect(o).toMatchObject({ httpOnly: true, sameSite: "lax" });
     for (const o of cookieOptions) expect([o.maxAge, o.expires]).toEqual([undefined, undefined]);
   });
-  it("로그인을 이어 갈 때 다시 쓰는 쿠키에도 기한이 없다", async () => {
+  it("400일 동안 남던 예전 로그인은 쓸 수 없고, 화면을 열면 지운다", async () => {
+    await signUp();
+    const value = [...jar.values()].join("");
+    switchBrowser(new Map([["sb-localhost-auth-token", value]]));
+    expect((await call("GET", "/api/students")).status).toBe(401);
+    const res = await proxy(new NextRequest("http://localhost/students", { headers: { cookie: `sb-localhost-auth-token=${value}` } }));
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+    expect(res.headers.getSetCookie().some((c) => /^sb-localhost-auth-token=;/.test(c))).toBe(true);
+  });
+  // 관리자 화면은 학생 화면으로 보내므로, 다른 화면으로 넘어갈 때도 새 로그인 정보가 저장되는지 함께 본다.
+  it.each(["/students", "/admin"])("로그인을 이어 갈 때 %s 에서 다시 쓰는 쿠키에도 기한이 없다", async (path) => {
     await signUp();
     // 만료된 로그인으로 바꿔 갱신하게 한다.
     const [name, value] = [...jar][0];
@@ -365,7 +424,7 @@ describe("로그인 유지와 브라우저 보안 설정", () => {
     jar.set(name, `base64-${Buffer.from(JSON.stringify({ ...session, expires_at: 1 })).toString("base64url")}`);
     const real = globalThis.fetch;
     vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => (String(u).includes("grant_type=refresh_token") ? Response.json({ ...session, expires_at: Math.floor(Date.now() / 1000) + 3600 }) : real(u, init)));
-    const res = await proxy(new NextRequest("http://localhost/students", { headers: { cookie: `${name}=${jar.get(name)}` } }));
+    const res = await proxy(new NextRequest(`http://localhost${path}`, { headers: { cookie: `${name}=${jar.get(name)}` } }));
     const set = res.headers.getSetCookie().filter((c) => !/=;/.test(c));
     expect(set.length).toBeGreaterThan(0);
     for (const c of set) expect(c).not.toMatch(/max-age|expires/i);

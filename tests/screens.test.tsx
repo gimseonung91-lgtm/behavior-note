@@ -438,6 +438,19 @@ describe("메뉴와 공개 화면", () => {
     await waitFor(() => expect(nav.reopen).toHaveBeenCalledWith("/login"));
     expect(jar.size).toBe(0);
   });
+  it("로그아웃하지 못하면 화면을 옮기지 않고 아직 로그인되어 있다고 알린다", async () => {
+    nav.path = "/students";
+    await signUp();
+    render(<Nav />);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+    await click("로그아웃");
+    expect((await screen.findByRole("alert")).textContent).toContain("아직 로그인되어 있습니다");
+    expect(nav.reopen).not.toHaveBeenCalled();
+    await click("로그아웃");
+    await waitFor(() => expect(nav.reopen).toHaveBeenCalledWith("/login"));
+    expect(jar.size).toBe(0);
+  });
   it("시연용 계정에는 함께 쓰는 계정이라고 알리고 비밀번호 칸을 보이지 않는다", async () => {
     await signIn("admin@example.com");
     const { login, password } = (await call("POST", "/api/admin/users")).data;
