@@ -1,6 +1,6 @@
 import { flagsOf, toLoginId, withdrawSchema } from "@/lib/accounts";
 import { deleteOwnAccount } from "@/lib/server/admin";
-import { loginAttempts } from "@/lib/server/attempts";
+import { checkPassword } from "@/lib/server/attempts";
 import { ApiError, readJson, route } from "@/lib/server/http";
 import { requireUser } from "@/lib/server/supabase";
 
@@ -17,12 +17,7 @@ export const DELETE = route(async (req) => {
   if (shared) throw new ApiError(403, "여러 사람이 함께 쓰는 시연용 계정은 탈퇴할 수 없습니다.");
   if (admin) throw new ApiError(403, "관리자 계정은 앱에서 탈퇴할 수 없습니다.");
   const { password } = await readJson(req, withdrawSchema);
-  const attempts = loginAttempts(req, user.email!);
-  const { error } = await supabase.auth.signInWithPassword({ email: user.email!, password });
-  if (error) {
-    attempts.fail();
-    throw new ApiError(400, "비밀번호가 맞지 않습니다.");
-  }
+  if (!(await checkPassword(req, supabase, user.email!, password))) throw new ApiError(400, "비밀번호가 맞지 않습니다.");
   await deleteOwnAccount(user.id);
   await supabase.auth.signOut({ scope: "local" });
 });

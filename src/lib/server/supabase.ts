@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { flagsOf } from "../accounts";
+import { authCookie, untilBrowserCloses } from "../cookies";
 import { supabaseStatus } from "../env";
 import { ApiError } from "./http";
 
@@ -11,11 +12,11 @@ export async function createSupabase() {
   if (env.problem !== undefined) throw new ApiError(503, `데이터베이스 연결 설정을 확인해 주세요. ${env.problem}`);
   const store = await cookies();
   return createServerClient(env.url, env.key, {
-    cookieOptions: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" && env.url.startsWith("https") },
+    cookieOptions: authCookie(env.url),
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
-        for (const { name, value, options } of list) store.set(name, value, options);
+        for (const { name, value, options } of list) store.set(name, value, untilBrowserCloses(options));
       },
     },
   });

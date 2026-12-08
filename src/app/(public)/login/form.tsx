@@ -31,6 +31,7 @@ export function LoginForm() {
         <button className="btn-primary w-full" disabled={busy}>{busy ? "로그인하는 중…" : "로그인"}</button>
       </form>
       <p className="mt-4 text-center">처음이신가요? <Link href="/signup" className="text-brand underline">회원가입</Link></p>
+      <p className="mt-4 text-center text-sm text-muted">브라우저를 완전히 닫으면 로그아웃됩니다. 함께 쓰는 컴퓨터에서는 다 쓴 뒤 로그아웃을 꼭 눌러 주세요.</p>
       <p className="mt-1 text-center text-sm text-muted">비밀번호를 잊었다면 관리자에게 재설정을 요청하세요.</p>
       <div className="mt-5"><PrivacyNotice /></div>
     </div>
