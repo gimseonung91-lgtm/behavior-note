@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { HealthNotice, SafetyNotice, StrategyItem } from "@/components/evidence";
 import { RecordEditor } from "@/components/record-editor";
 import { ErrorBox, Loading, PageTitle } from "@/components/ui";
@@ -8,15 +9,18 @@ import { hasHealthClue, needsSafetyNotice } from "@/lib/analysis";
 import { api, messageOf, useApi } from "@/lib/client";
 import { CONFIDENCES, DISABILITIES, FUNCTIONS, INTENSITIES } from "@/lib/constants";
 import { fromDetail } from "@/lib/editor";
-import { formatKst } from "@/lib/time";
+import { formatKst, toKst } from "@/lib/time";
+import { selectedPath, useSelection } from "@/lib/selection";
 import type { RecordDetail, Student } from "@/lib/types";
 
 const SOURCE_LABEL = { ai: "AI 초안을 교사가 확인", manual: "교사가 직접 작성", sample: "가상 예시" };
 
 export default function RecordPage() {
+  const { setSelection } = useSelection();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data, error, reload } = useApi<{ record: RecordDetail }>(`/api/records/${id}`);
+  useEffect(() => { if (data?.record) setSelection({ student: data.record.student_id, month: toKst(data.record.occurred_at).month }); }, [data, setSelection]);
   const students = useApi<{ students: Student[] }>("/api/students");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -24,6 +28,7 @@ export default function RecordPage() {
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const r = data.record;
+  const recordSelection = { student: r.student_id, month: toKst(r.occurred_at).month };
 
   if (editing && students.data) return (
     <>
@@ -37,7 +42,7 @@ export default function RecordPage() {
     setBusy(true);
     try {
       await api(`/api/records/${id}`, { method: "DELETE" });
-      router.push("/records");
+      router.push(selectedPath("/records", recordSelection));
     } catch (e) {
       setActionError(messageOf(e));
       setBusy(false);
@@ -56,6 +61,7 @@ export default function RecordPage() {
         {[r.alias, DISABILITIES[r.disability], formatKst(r.occurred_at), r.place].filter(Boolean).join(" · ")}
       </PageTitle>
       <ErrorBox message={actionError} />
+      <div className="no-print flex flex-wrap gap-4 text-sm"><Link href={selectedPath("/reports", recordSelection)} onClick={() => setSelection(recordSelection)} className="text-brand underline">이 기록의 월별보고서 보기</Link><Link href={selectedPath("/records", recordSelection)} onClick={() => setSelection(recordSelection)} className="text-brand underline">같은 학생·달 기록 목록</Link></div>
       {needsSafetyNotice(r) && <SafetyNotice />}
       {(r.function === "physical" || hasHealthClue(r)) && <HealthNotice />}
       <section className="sheet" aria-label="관찰 내용">
@@ -70,7 +76,10 @@ export default function RecordPage() {
         </div>
         {r.rationale && <p className="whitespace-pre-wrap">{r.rationale}</p>}
         {r.replacement_behaviors.length > 0 && <div><h3 className="font-bold">대체행동</h3><ul className="mt-2 space-y-3">{r.replacement_behaviors.map((x, i) => <li key={i} className="border-l-4 border-brand pl-3"><p className="font-semibold">{x.behavior}</p><p>{x.how}</p>{x.used != null && <p className="text-sm text-muted">이 상황에서 스스로 쓴 횟수 {x.used}회</p>}</li>)}</ul></div>}
-        {r.strategy_ids.length > 0 && <div><h3 className="font-bold">지원 전략</h3><div className="mt-2 space-y-4">{r.strategy_ids.map((s) => <StrategyItem key={s} id={s} />)}</div></div>}
+        {r.strategy_ids.length > 0 && <div><h3 className="font-bold">지원 전략</h3><div className="mt-2 space-y-4">{r.strategy_ids.map((s) => {
+          const recommendation = r.strategy_recommendations?.find((x) => x.strategy_id === s);
+          return <div key={s}><StrategyItem id={s} />{recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}</div>;
+        })}</div></div>}
         {r.needs_check.length > 0 && <div><h3 className="font-bold">더 확인할 점</h3><ul className="mt-1 list-disc pl-5">{r.needs_check.map((q) => <li key={q}>{q}</li>)}</ul></div>}
         {r.teacher_note && <div><h3 className="font-bold">교사 메모</h3><p className="whitespace-pre-wrap">{r.teacher_note}</p></div>}
       </section>

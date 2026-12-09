@@ -56,7 +56,9 @@ export const server = createServer(async (req, res) => {
   if (url.pathname.includes(":generateContent")) {
     if (raw.includes("AI장애")) return send(503, { error: { code: 503, message: "unavailable", status: "UNAVAILABLE" } });
     console.log("[gemini 요청]", JSON.stringify(body.contents));
-    const text = JSON.stringify(JSON.stringify(body.contents).includes("현재 기록 맥락") ? DRAFT : NARRATIVE);
+    const prompt = JSON.stringify(body.contents);
+    const setting_event = prompt.includes("전날 잠을 설쳤다") ? "전날 잠을 설쳤다" : prompt.includes("배가 아프다고 함") ? "배가 아프다고 함" : "";
+    const text = JSON.stringify(prompt.includes("현재 기록 맥락") ? { ...DRAFT, setting_event } : NARRATIVE);
     return send(200, { candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] });
   }
   if (url.pathname === "/auth/v1/token") {

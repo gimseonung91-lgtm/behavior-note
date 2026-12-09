@@ -1,12 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { strategyTitles } from "@/lib/analysis";
 import { api, messageOf, useApi } from "@/lib/client";
 import { DISABILITIES, FUNCTIONS, FUNCTION_KEYS, SCHOOL_LEVELS } from "@/lib/constants";
 import type { MonthlyStats } from "@/lib/stats";
 import { toKst } from "@/lib/time";
+import { selectedPath, useSelection, validMonth, validStudent } from "@/lib/selection";
 import type { ReportData, Student } from "@/lib/types";
 
 const SOURCE = { ai: "AI 초안", template: "통계 기반 기본 문장", edited: "교사가 수정" };
@@ -110,7 +112,7 @@ function Report({ student, month }: { student: Student; month: string }) {
         <p className="mt-1 text-muted">{student.alias} · {DISABILITIES[student.disability]} · {SCHOOL_LEVELS[student.school_level]}</p>
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">{tilesOf(s).map(([k, v, h]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="text-2xl font-bold">{v}</dd><dd className="text-sm text-muted">{h}</dd></div>)}</dl>
       </header>
-      {!s.records && <div className="sheet text-center"><p className="font-semibold">이달에 저장된 기록이 없습니다.</p><Link className="btn-primary no-print mt-4" href={`/records/new?student=${student.id}`}>기록하기</Link></div>}
+      {!s.records && <div className="sheet text-center"><p className="font-semibold">이달에 저장된 기록이 없습니다.</p><p className="mt-1 text-muted">{student.alias}의 {month} 발생 기록을 표시합니다. 보고서는 저장일이 아니라 발생 일시의 달로 집계합니다.</p><div className="no-print mt-4 flex justify-center gap-3"><Link className="btn" href={`/records?student=${student.id}&month=`}>전체 기록 보기</Link><Link className="btn-primary" href={`/records/new?student=${student.id}`}>기록하기</Link></div></div>}
       {s.records > 0 && (
         <section className="sheet grid gap-x-10 gap-y-7 md:grid-cols-2 print:grid-cols-2" aria-label="발생 양상">
           <Bars title="추정되는 기능" rows={FUNCTION_KEYS.map((k) => ({ label: FUNCTIONS[k].label, count: s.byFunction[k] })).filter((r) => r.count)} />
@@ -153,11 +155,26 @@ function Report({ student, month }: { student: Student; month: string }) {
   );
 }
 
-export default function ReportsPage() {
+function Reports({ params }: { params: ReturnType<typeof useSearchParams> }) {
+  const router = useRouter();
+  const urlStudent = params.get("student");
+  const urlMonth = params.get("month");
+  const { selection, setSelection } = useSelection();
   const { data, error, reload } = useApi<{ students: Student[] }>("/api/students");
-  const [picked, setPicked] = useState("");
-  const [month, setMonth] = useState(() => toKst(new Date()).month);
+  const [picked, setPicked] = useState(() => validStudent(params.get("student") ?? "") ? params.get("student")! : selection.student);
+  const [month, setMonth] = useState(() => validMonth(params.get("month") ?? "") ? params.get("month")! : validMonth(selection.month) ? selection.month : toKst(new Date()).month);
   const student = data?.students.find((s) => s.id === picked) ?? data?.students[0];
+  useEffect(() => {
+    if (!data || !student) return;
+    if (selection.student !== student.id || selection.month !== month) setSelection({ student: student.id, month });
+    if (urlStudent !== student.id || urlMonth !== month) router.replace(selectedPath("/reports", { student: student.id, month }));
+  }, [data, student, month, urlStudent, urlMonth, selection.student, selection.month, router, setSelection]);
+  const choose = (nextStudent: string, nextMonth: string) => {
+    setPicked(nextStudent);
+    setMonth(nextMonth);
+    setSelection({ student: nextStudent, month: nextMonth });
+    router.replace(selectedPath("/reports", { student: nextStudent, month: nextMonth }));
+  };
   return (
     <>
       <div className="no-print"><PageTitle title="월별 보고서">학생과 달을 고르면 저장된 기록으로 통계를 계산합니다.</PageTitle><ErrorBox message={error} onRetry={reload} /></div>
@@ -166,12 +183,19 @@ export default function ReportsPage() {
       {data && student && (
         <>
           <div className="no-print sheet mb-5 grid gap-4 sm:grid-cols-2">
-            <Select label="학생" value={student.id} options={Object.fromEntries(data.students.map((s) => [s.id, s.alias]))} onChange={setPicked} />
-            <label className="block"><span className="label">달</span><input className="field" type="month" required value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+            <Select label="학생" value={student.id} options={Object.fromEntries(data.students.map((s) => [s.id, s.alias]))} onChange={(v) => choose(v, month)} />
+            <label className="block"><span className="label">달</span><input className="field" type="month" required value={month} onChange={(e) => e.target.value && choose(student.id, e.target.value)} /></label>
           </div>
           <Report key={`${student.id}${month}`} student={student} month={month} />
         </>
       )}
     </>
   );
+}
+function ReportsRoute() {
+  const params = useSearchParams();
+  return <Reports key={params.toString()} params={params} />;
+}
+export default function ReportsPage() {
+  return <Suspense fallback={<Loading />}><ReportsRoute /></Suspense>;
 }

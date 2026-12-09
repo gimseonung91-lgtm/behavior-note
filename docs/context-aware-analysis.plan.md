@@ -13,6 +13,7 @@ Help teachers provide setting events before the first analysis, revise ABC conte
 ## Acceptance criteria
 
 - The analyze request validates, privacy-checks, and alias-masks all submitted context before sending it to Gemini.
+- When the narrative explicitly states an earlier background event, AI places it in `setting_event` automatically; immediate triggers remain in `antecedent`.
 - The prompt treats setting event, antecedent, behavior, consequence, and teacher-selected strategies as analysis context; it does not invent facts when details are absent.
 - AI fills duration when the narrative supports a usable estimate, estimates intensity against explicit observable anchors, and marks uncertain estimates for teacher confirmation.
 - Strategy IDs remain limited to the vetted strategy library and the inferred function; health and safety rules remain in force.

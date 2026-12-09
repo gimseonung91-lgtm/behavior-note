@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { ErrorBox, Loading, PageTitle } from "@/components/ui";
 import { useApi } from "@/lib/client";
 import { FUNCTIONS } from "@/lib/constants";
 import { formatKst } from "@/lib/time";
+import { selectedPath, useSelection, validMonth, validStudent } from "@/lib/selection";
 import type { RecordDetail, Student } from "@/lib/types";
 
 const query = (o: Record<string, string>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
@@ -13,11 +14,17 @@ const query = (o: Record<string, string>) => new URLSearchParams(Object.entries(
 function Records() {
   const router = useRouter();
   const params = useSearchParams();
-  const student = params.get("student") ?? "";
-  const month = params.get("month") ?? "";
+  const { selection, setSelection } = useSelection();
+  const requestedStudent = validStudent(params.get("student") ?? "") ? params.get("student")! : params.has("student") ? "" : selection.student;
+  const month = validMonth(params.get("month") ?? "") ? params.get("month")! : params.has("month") ? "" : selection.month;
+  const explicitSelection = params.has("student") || params.has("month");
   const students = useApi<{ students: Student[] }>("/api/students");
+  const student = students.data && requestedStudent && !students.data.students.some((s) => s.id === requestedStudent) ? "" : requestedStudent;
   const { data, error, loading, reload } = useApi<{ records: RecordDetail[] }>(`/api/records?${query({ student_id: student, month })}`);
-  const filter = (s: string, m: string) => router.replace(`/records?${query({ student: s, month: m })}`);
+  const normalized = useRef("");
+  useEffect(() => { if (explicitSelection && (selection.student !== student || selection.month !== month)) setSelection({ student, month }); }, [explicitSelection, student, month, selection.student, selection.month, setSelection]);
+  useEffect(() => { if (requestedStudent && student !== requestedStudent) { const path = selectedPath("/records", { student: "", month }); if (normalized.current !== path) { normalized.current = path; setSelection({ student: "", month }); router.replace(path); } } else normalized.current = ""; }, [requestedStudent, student, month, setSelection, router]);
+  const filter = (s: string, m: string) => { setSelection({ student: s, month: m }); router.replace(selectedPath("/records", { student: s, month: m })); };
   return (
     <>
       <div className="sheet mb-5 grid gap-4 sm:grid-cols-2">

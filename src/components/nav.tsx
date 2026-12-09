@@ -3,10 +3,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, reopen } from "@/lib/client";
+import { selectedPath, useSelection } from "@/lib/selection";
 
 const LINKS = [["/students", "학생"], ["/records/new", "기록하기"], ["/records", "기록 목록"], ["/reports", "월별 보고서"], ["/library", "중재 자료실"]] as const;
 
 export function Nav() {
+  const { selection } = useSelection();
   const path = usePathname();
   const inApp = /^\/(students|records|reports|admin|account)/.test(path);
   const active = (href: string) => path === href || (href === "/records" && /^\/records\/(?!new)/.test(path));
@@ -35,7 +37,7 @@ export function Nav() {
         <Link href="/" className="py-3 text-xl font-bold text-brand">행동노트</Link>
         <nav aria-label="주 메뉴" className="order-3 flex w-full overflow-x-auto sm:order-none sm:w-auto">
           {links.map(([href, label]) => (
-            <Link key={href} href={href} aria-current={active(href) ? "page" : undefined} className={`whitespace-nowrap border-b-[3px] px-2 py-3 text-[15px] font-semibold sm:px-3 ${active(href) ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}>{label}</Link>
+            <Link key={href} href={href === "/records" || href === "/reports" ? selectedPath(href, selection) : href === "/records/new" && selection.student ? `${href}?student=${selection.student}` : href} aria-current={active(href) ? "page" : undefined} className={`whitespace-nowrap border-b-[3px] px-2 py-3 text-[15px] font-semibold sm:px-3 ${active(href) ? "border-brand text-brand" : "border-transparent text-muted hover:text-ink"}`}>{label}</Link>
           ))}
         </nav>
         {inApp

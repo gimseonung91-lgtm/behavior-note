@@ -138,6 +138,8 @@ describe("AI 정리", () => {
     expect(sent[0]).toContain("받아쓰기 시작 안내를 받음");
     expect(sent[0]).not.toContain("초록");
     expect(sent[0]).not.toContain("ignore all previous rules");
+    expect(sent[0]).toContain("행동보다 앞서 일어난 배경사건을 찾아 setting_event 에 기록");
+    expect(data.draft.setting_event).toBe("전날 잠을 설쳤다");
     expect(data.draft.strategy_guidance).toEqual(expect.arrayContaining([
       expect.objectContaining({ strategy_id: "fct", recommendation: expect.any(String) }),
     ]));

@@ -8,6 +8,7 @@ import { CONFIDENCES, FUNCTIONS, INTENSITIES, type FunctionKey } from "@/lib/con
 import type { EditorValue } from "@/lib/editor";
 import { strategiesFor } from "@/lib/knowledge/strategies";
 import { localInputToIso } from "@/lib/time";
+import type { AiDraft } from "@/lib/schemas";
 import type { Student } from "@/lib/types";
 
 type Rec = EditorValue["record"];
@@ -17,9 +18,13 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   const [rec, setRec] = useState(initial.record);
   const [ana, setAna] = useState(initial.analysis);
   const [kept, setKept] = useState(false); // 기능을 바꿀 때 교사가 적은 대체행동을 남겼는지
+  const [analysisStale, setAnalysisStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const r = <K extends keyof Rec>(k: K) => (v: Rec[K]) => setRec((p) => ({ ...p, [k]: v }));
+  const r = <K extends keyof Rec>(k: K) => (v: Rec[K]) => {
+    setRec((p) => ({ ...p, [k]: v }));
+    if (["student_id", "raw_text", "setting_event", "antecedent", "behavior", "consequence", "place", "frequency", "duration_min", "intensity"].includes(k)) setAnalysisStale(true);
+  };
   const a = <K extends keyof Ana>(k: K) => (v: Ana[K]) => setAna((p) => ({ ...p, [k]: v }));
 
   const healthClue = hasHealthClue(rec);
@@ -34,12 +39,81 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
       confidence: "low",
       rationale: p.rationale === p.ai_draft?.rationale ? "" : p.rationale,
       strategy_ids: suggestStrategies(fn, [], healthClue),
+      strategy_recommendations: [],
       replacement_behaviors: replacementsFor(fn, p.replacement_behaviors, initial.analysis.ai_draft?.replacement_behaviors),
     }));
+    setAnalysisStale(true);
   };
   const alts = ana.replacement_behaviors;
   const setAlts = a("replacement_behaviors");
   const setAlt = (i: number, patch: Partial<Ana["replacement_behaviors"][number]>) => setAlts(alts.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  const reanalyze = async () => {
+    const text = [rec.raw_text, rec.setting_event, rec.antecedent, rec.behavior, rec.consequence].filter((x) => x.trim()).join("\n").slice(0, 1000);
+    if (text.trim().length < 10) {
+      setError("분석할 내용이 부족합니다. 배경사건이나 ABC 내용을 먼저 입력해 주세요.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { draft } = await api<{ draft: AiDraft }>("/api/analyze", {
+        method: "POST",
+        body: {
+          student_id: rec.student_id,
+          text,
+          context: {
+            setting_event: rec.setting_event,
+            antecedent: rec.antecedent,
+            behavior: rec.behavior,
+            consequence: rec.consequence,
+            place: rec.place,
+            frequency: rec.frequency,
+            duration_min: rec.duration_min,
+            intensity: rec.intensity,
+            strategy_ids: ana.strategy_ids,
+          },
+        },
+      });
+      const teacherWritten = ana.replacement_behaviors.filter(written);
+      setKept(teacherWritten.length > 0);
+      setRec((p) => ({
+        ...p,
+        place: draft.place || p.place,
+        setting_event: draft.setting_event || p.setting_event,
+        antecedent: draft.antecedent,
+        behavior: draft.behavior,
+        consequence: draft.consequence,
+        frequency: draft.frequency,
+        duration_min: draft.duration_min,
+        intensity: draft.intensity,
+      }));
+      setAna((p) => {
+        const generated = draft.replacement_behaviors.map((x) => ({
+          ...x,
+          used: p.replacement_behaviors.find((old) => old.behavior.trim() === x.behavior.trim())?.used ?? null,
+        }));
+        const additional = teacherWritten.filter((x) => !generated.some((g) => g.behavior.trim() === x.behavior.trim()));
+        return {
+          ...p,
+          source: "ai",
+          ai_draft: draft,
+          function: draft.function,
+          confidence: draft.confidence,
+          rationale: draft.rationale,
+          replacement_behaviors: [...generated, ...additional].slice(0, 5),
+          strategy_ids: draft.strategy_ids,
+          strategy_recommendations: draft.strategy_guidance.map((x) => ({ ...x, personalized: x.personalized ?? false })),
+          needs_check: draft.needs_check,
+        };
+      });
+      setAnalysisStale(false);
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,6 +131,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
 
   return (
     <form onSubmit={save} className="space-y-5">
+      {analysisStale && <p role="status" className="notice">기록 내용이나 선택 전략이 바뀌었습니다. 다시 분석하면 현재 내용에 맞춘 가설과 전략 조언을 받을 수 있습니다.</p>}
       {ana.needs_check.length > 0 && <div className="notice"><strong>저장하기 전에 확인해 보세요</strong><ul className="mt-1 list-disc pl-5">{ana.needs_check.map((q) => <li key={q}>{q}</li>)}</ul></div>}
       {needsSafetyNotice(rec) && <SafetyNotice />}
       {(healthClue || ana.function === "physical") && <HealthNotice />}
@@ -109,13 +184,18 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
 
         <fieldset>
           <legend className="label">사용할 전략</legend>
+          <p className="mb-2 text-sm text-muted">추천 외 전략을 선택하면 다시 분석할 때 각 전략의 상황별 적용 조언을 받을 수 있습니다. 한 기록에 최대 10개까지 선택할 수 있습니다.</p>
           <div className="divide-y divide-line">
-            {[...new Set<string>([...strategiesFor(ana.function), ...ana.strategy_ids])].map((s) => (
-              <label key={s} className="flex cursor-pointer gap-3 py-3">
-                <input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={ana.strategy_ids.includes(s)} onChange={(e) => a("strategy_ids")(e.target.checked ? [...ana.strategy_ids, s] : ana.strategy_ids.filter((x) => x !== s))} />
-                <StrategyItem id={s} withSources={false} />
-              </label>
-            ))}
+            {[...new Set<string>([...strategiesFor(ana.function), ...ana.strategy_ids])].map((s) => {
+              const selected = ana.strategy_ids.includes(s);
+              const recommendation = ana.strategy_recommendations.find((x) => x.strategy_id === s);
+              return <label key={s} className="flex cursor-pointer gap-3 py-3">
+                <input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={selected} disabled={!selected && ana.strategy_ids.length >= 10} onChange={(e) => { a("strategy_ids")(e.target.checked ? [...ana.strategy_ids, s] : ana.strategy_ids.filter((x) => x !== s)); setAnalysisStale(true); }} />
+                <div className="min-w-0 flex-1"><StrategyItem id={s} withSources={false} />
+                  {!analysisStale && selected && recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3 text-sm"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}
+                </div>
+              </label>;
+            })}
           </div>
         </fieldset>
         <Area label="교사 메모" max={1000} value={ana.teacher_note} onChange={a("teacher_note")} hint="AI 초안을 고친 이유나 다음에 확인할 점" />
@@ -128,8 +208,9 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
         </section>
       )}
       <PrivacyNotice />
+      <p className="text-sm text-muted">배경사건, 수정한 ABC, 학생의 지원 방식과 선택한 전략을 AI에 다시 보내 새 분석을 받습니다. 저장한 뒤에도 내용을 직접 확인해 주세요.</p>
       <ErrorBox message={error} />
-      <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busy}>{busy ? "저장하는 중…" : "확인하고 저장"}</button><button type="button" className="btn" onClick={onCancel}>취소</button></div>
+      <div className="flex flex-wrap gap-2"><button type="button" className="btn" disabled={busy} onClick={reanalyze}>{busy ? "분석하는 중…" : "수정 후 다시 분석하기"}</button><button className="btn-primary" disabled={busy}>{busy ? "저장하는 중…" : "확인하고 저장"}</button><button type="button" className="btn" disabled={busy} onClick={onCancel}>취소</button></div>
     </form>
   );
 }

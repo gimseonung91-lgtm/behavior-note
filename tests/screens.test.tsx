@@ -15,6 +15,7 @@ import LoginPage from "@/app/(public)/login/page";
 import SignupPage from "@/app/(public)/signup/page";
 import Home from "@/app/page";
 import { Nav } from "@/components/nav";
+import { SelectionProvider } from "@/lib/selection";
 import { DEFAULT_REPLACEMENTS } from "@/lib/analysis";
 import { monthRange, toKst } from "@/lib/time";
 import { appFetch, call, jar, newLogin, PASSWORD, signIn, signUp, switchBrowser } from "./app";
@@ -47,12 +48,45 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resto
 
 const month = toKst(new Date()).month;
 const addStudent = async (alias = "초록이") => (await call("POST", "/api/students", { alias, disability: "id", school_level: "middle", communication: "limited" })).data.student.id as string;
-const addRecord = async (student_id: string, analysis = {}) => (await call("POST", "/api/records", {
-  record: { student_id, occurred_at: monthRange(month).from, place: "교실", raw_text: "처음 적은 글입니다", setting_event: "늦게 잠", antecedent: "학습지를 줌", behavior: "공책을 덮음", consequence: "학습지를 치움", frequency: 2, duration_min: 3, intensity: 3 },
+const addRecord = async (student_id: string, analysis = {}, occurred_at = monthRange(month).from) => (await call("POST", "/api/records", {
+  record: { student_id, occurred_at, place: "교실", raw_text: "처음 적은 글입니다", setting_event: "늦게 잠", antecedent: "학습지를 줌", behavior: "공책을 덮음", consequence: "학습지를 치움", frequency: 2, duration_min: 3, intensity: 3 },
   analysis: { source: "manual", ai_draft: null, function: "escape", confidence: "low", rationale: "과제 뒤에 나타남", replacement_behaviors: [{ behavior: "직접 쓴 행동", how: "직접 쓴 방법", used: 1 }], strategy_ids: ["fct"], needs_check: ["난이도 확인"], teacher_note: "메모", ...analysis },
 })).data.id as string;
 
 describe("기록하기", () => {
+  it("직접 작성으로 넘어가도 입력한 배경사건을 유지한다", async () => {
+    await signUp();
+    await addStudent();
+    render(<NewRecordPage />);
+    await fill(/^배경사건/, "전날 잠을 설쳤다");
+    await fill(/무슨 일이 있었나요/, "받아쓰기 시작 안내 후 공책을 덮었다");
+    await click("직접 작성하기");
+    expect((screen.getByLabelText(/^배경사건/) as HTMLTextAreaElement).value).toBe("전날 잠을 설쳤다");
+  });
+  it("기록 전 배경사건을 입력해 분석 요청에 포함한다", async () => {
+    await signUp();
+    await addStudent();
+    const requests: Record<string, unknown>[] = [];
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/api/analyze")) requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return realFetch(input, init);
+    });
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기 시작 안내 후 공책을 덮고 책상 밑으로 들어갔다");
+    await fill(/^배경사건/, "전날 잠을 설쳤다");
+    await click("AI로 ABC 정리하기");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({ context: { setting_event: "전날 잠을 설쳤다" } });
+  });
+  it("별도 입력 없이도 서술에서 찾은 배경사건을 ABC 관찰지에 채운다", async () => {
+    await signUp();
+    await addStudent();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "전날 잠을 설쳤다. 받아쓰기 시작 안내 뒤 공책을 덮었다.");
+    await click("AI로 ABC 정리하기");
+    await waitFor(() => expect((screen.getByLabelText(/^배경사건/) as HTMLTextAreaElement).value).toBe("전날 잠을 설쳤다"));
+  });
   it("AI 초안에서 기능을 바꿔도 직접 쓴 대체행동이 남고, 저장한 내용에도 들어간다", async () => {
     await signUp();
     await addStudent();
@@ -60,6 +94,8 @@ describe("기록하기", () => {
     await fill(/무슨 일이 있었나요/, "초록이 받아쓰기를 하자 책상 밑으로 들어갔다");
     await click("AI로 ABC 정리하기");
     await screen.findByText("저장하기 전에 확인해 보세요");
+    expect((screen.getByLabelText("지속 시간(분)") as HTMLInputElement).value).toBe("5");
+    expect((screen.getByLabelText("강도") as HTMLSelectElement).value).toBe("1");
     expect(valuesOf("가르칠 행동")).toEqual(["'도와주세요' 카드 건네기"]);
     await click("대체행동 추가");
     fireEvent.change(screen.getAllByLabelText("가르칠 행동")[1], { target: { value: "직접 쓴 행동" } });
@@ -85,6 +121,48 @@ describe("기록하기", () => {
     expect(screen.queryByText(/지우지 않고 남겨 두었습니다/)).toBeNull();
     await click("이 대체행동 빼기");
     expect(valuesOf("가르칠 행동")).toEqual([]);
+  });
+  it("배경사건과 ABC를 고친 뒤 추가 전략도 다시 분석하고 조언을 저장한다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const id = await addRecord(sid);
+    nav.params = { id };
+    const requests: Record<string, unknown>[] = [];
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/api/analyze")) requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return realFetch(input, init);
+    });
+    render(<RecordPage />);
+    await click("수정");
+    await fill(/^배경사건/, "전날 잠을 설쳤고 아침 일과가 바뀜");
+    await fill(/^A 선행사건/, "받아쓰기 시작을 안내함");
+    const checks = screen.getAllByRole<HTMLInputElement>("checkbox");
+    await user.click(checks[1]);
+    await click("수정 후 다시 분석하기");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({ context: { setting_event: "전날 잠을 설쳤고 아침 일과가 바뀜", antecedent: "받아쓰기 시작을 안내함", strategy_ids: expect.arrayContaining(["ncr"]) } });
+    await waitFor(() => expect((screen.getByLabelText("지속 시간(분)") as HTMLInputElement).value).toBe("5"));
+    await waitFor(() => expect(screen.getAllByText("이 상황에서의 적용").length).toBeGreaterThan(0));
+    await click("확인하고 저장");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "수정 후 다시 분석하기" })).toBeNull());
+    const saved = (await call("GET", `/api/records/${id}`)).data.record;
+    expect(saved.strategy_recommendations).toEqual(expect.arrayContaining([expect.objectContaining({ strategy_id: "ncr", recommendation: expect.any(String), personalized: true })]));
+    expect(saved.teacher_note).toBe("메모");
+    await waitFor(() => expect(screen.getAllByText("이 상황에서의 적용").length).toBeGreaterThan(0));
+  });
+  it("AI 재분석이 실패해도 교사가 수정한 맥락을 보존한다", async () => {
+    await signUp();
+    const id = await addRecord(await addStudent());
+    nav.params = { id };
+    render(<RecordPage />);
+    await click("수정");
+    await fill(/^배경사건/, "아침에 교실이 바뀌었다");
+    vi.stubEnv("GEMINI_API_KEY", "");
+    await click("수정 후 다시 분석하기");
+    expect((await screen.findByRole("alert")).textContent).toContain("AI");
+    expect((screen.getByLabelText(/^배경사건/) as HTMLTextAreaElement).value).toBe("아침에 교실이 바뀌었다");
+    expect(screen.getByRole("button", { name: "수정 후 다시 분석하기" })).toBeTruthy();
   });
   it("AI 를 쓸 수 없으면 적은 글을 둔 채 직접 작성으로 넘어가 저장할 수 있다", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
@@ -138,6 +216,29 @@ describe("기록하기", () => {
 });
 
 describe("기록 목록과 상세", () => {
+  it("없는 학생을 가리키는 목록 주소는 전체 학생 기록으로 복구한다", async () => {
+    await signUp();
+    await addRecord(await addStudent());
+    nav.query = `student=00000000-0000-4000-8000-0000000000ff&month=${month}`;
+    render(<SelectionProvider><RecordsPage /></SelectionProvider>);
+    expect(await screen.findByText("공책을 덮음")).toBeTruthy();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith(`/records?month=${month}`));
+  });
+  it("과거 달 기록에서 해당 학생의 발생월 보고서로 이동할 수 있다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const id = await addRecord(sid, {}, "2020-01-14T15:00:00Z");
+    nav.params = { id };
+    nav.path = `/records/${id}`;
+    render(<SelectionProvider><Nav /><RecordPage /></SelectionProvider>);
+    const link = await screen.findByRole("link", { name: "이 기록의 월별보고서 보기" });
+    expect(link.getAttribute("href")).toBe(`/reports?student=${sid}&month=2020-01`);
+    await waitFor(() => expect(screen.getByRole("link", { name: "월별 보고서" }).getAttribute("href")).toBe(`/reports?student=${sid}&month=2020-01`));
+    nav.query = `student=${sid}&month=2020-01`;
+    cleanup();
+    render(<SelectionProvider><ReportsPage /></SelectionProvider>);
+    await waitFor(() => expect(screen.getAllByText("1건").length).toBeGreaterThan(0));
+  });
   it("목록에서 학생과 달로 거른다", async () => {
     await signUp();
     const sid = await addStudent();
@@ -155,7 +256,8 @@ describe("기록 목록과 상세", () => {
   });
   it("상세 화면에서 수정하면 바뀐 내용이 보이고, 삭제하면 목록으로 간다", async () => {
     await signUp();
-    const id = await addRecord(await addStudent());
+    const sid = await addStudent();
+    const id = await addRecord(sid);
     nav.params = { id };
     render(<RecordPage />);
     expect(await screen.findByText("이 상황에서 스스로 쓴 횟수 1회")).toBeTruthy();
@@ -173,7 +275,7 @@ describe("기록 목록과 상세", () => {
     await click("삭제");
     expect(nav.push).not.toHaveBeenCalled();
     await click("삭제");
-    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/records"));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith(`/records?student=${sid}&month=${month}`));
     expect((await call("GET", `/api/records/${id}`)).status).toBe(404);
   });
   it("없는 기록은 이유와 다시 시도 버튼을 보여 준다", async () => {
@@ -187,6 +289,18 @@ describe("기록 목록과 상세", () => {
 });
 
 describe("월별 보고서", () => {
+  it("빈 달의 전체 기록 보기에서 월 조건을 해제해 과거 기록을 보여 준다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    await addRecord(sid, {}, "2020-01-14T15:00:00Z");
+    nav.query = `student=${sid}&month=${month}`;
+    const view = render(<SelectionProvider><ReportsPage /></SelectionProvider>);
+    const link = await screen.findByRole("link", { name: "전체 기록 보기" });
+    expect(link.getAttribute("href")).toBe(`/records?student=${sid}&month=`);
+    nav.query = `student=${sid}&month=`;
+    view.rerender(<SelectionProvider><RecordsPage /></SelectionProvider>);
+    expect(await screen.findByText("공책을 덮음")).toBeTruthy();
+  });
   it("글을 만들고, 고치고, 지운다. 대체행동 표에는 횟수를 적은 기록만 나온다", async () => {
     await signUp();
     await addRecord(await addStudent());
