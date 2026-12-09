@@ -14,16 +14,23 @@ import type { Student } from "@/lib/types";
 type Rec = EditorValue["record"];
 type Ana = EditorValue["analysis"];
 
+/** 바뀌면 다시 분석을 권하는 칸 */
+const ANALYZED: (keyof Rec)[] = ["student_id", "raw_text", "setting_event", "antecedent", "behavior", "consequence", "place", "frequency", "duration_min", "intensity"];
+/** 바뀌면 앞서 받은 전략 조언이 더는 맞지 않는 칸 */
+const ADVISED: (keyof Rec)[] = ["student_id", "setting_event", "antecedent", "behavior", "consequence"];
+
 export function RecordEditor({ initial, students, id, onSaved, onCancel }: { initial: EditorValue; students: Student[]; id?: string; onSaved: (id: string) => void; onCancel: () => void }) {
   const [rec, setRec] = useState(initial.record);
   const [ana, setAna] = useState(initial.analysis);
   const [kept, setKept] = useState(false); // 기능을 바꿀 때 교사가 적은 대체행동을 남겼는지
   const [analysisStale, setAnalysisStale] = useState(false);
+  const [adviceStale, setAdviceStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const r = <K extends keyof Rec>(k: K) => (v: Rec[K]) => {
     setRec((p) => ({ ...p, [k]: v }));
-    if (["student_id", "raw_text", "setting_event", "antecedent", "behavior", "consequence", "place", "frequency", "duration_min", "intensity"].includes(k)) setAnalysisStale(true);
+    if (ANALYZED.includes(k)) setAnalysisStale(true);
+    if (ADVISED.includes(k)) setAdviceStale(true);
   };
   const a = <K extends keyof Ana>(k: K) => (v: Ana[K]) => setAna((p) => ({ ...p, [k]: v }));
 
@@ -108,6 +115,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
         };
       });
       setAnalysisStale(false);
+      setAdviceStale(false);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -120,7 +128,8 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
     setBusy(true);
     setError("");
     try {
-      const body = { record: { ...rec, occurred_at: localInputToIso(rec.occurred_at) }, analysis: ana };
+      const strategy_recommendations = adviceStale ? [] : ana.strategy_recommendations.filter((x) => ana.strategy_ids.includes(x.strategy_id));
+      const body = { record: { ...rec, occurred_at: localInputToIso(rec.occurred_at) }, analysis: { ...ana, strategy_recommendations } };
       const res = await api<{ id: string }>(id ? `/api/records/${id}` : "/api/records", { method: id ? "PUT" : "POST", body });
       onSaved(res.id);
     } catch (err) {
@@ -130,8 +139,10 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   };
 
   return (
-    <form onSubmit={save} className="space-y-5">
-      {analysisStale && <p role="status" className="notice">기록 내용이나 선택 전략이 바뀌었습니다. 다시 분석하면 현재 내용에 맞춘 가설과 전략 조언을 받을 수 있습니다.</p>}
+    <form onSubmit={save}>
+      {/* 분석하거나 저장하는 동안 고친 내용이 결과에 덮이지 않게 잠근다. */}
+      <fieldset disabled={busy} className="min-w-0 space-y-5">
+      {analysisStale && <p role="status" className="notice">기록 내용이나 선택 전략이 바뀌었습니다. 다시 분석하면 현재 내용에 맞춘 가설과 전략 조언을 받을 수 있습니다.{adviceStale && ana.strategy_recommendations.length > 0 && " 다시 분석하지 않으면 이전 조언은 저장되지 않습니다."}</p>}
       {ana.needs_check.length > 0 && <div className="notice"><strong>저장하기 전에 확인해 보세요</strong><ul className="mt-1 list-disc pl-5">{ana.needs_check.map((q) => <li key={q}>{q}</li>)}</ul></div>}
       {needsSafetyNotice(rec) && <SafetyNotice />}
       {(healthClue || ana.function === "physical") && <HealthNotice />}
@@ -192,7 +203,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
               return <label key={s} className="flex cursor-pointer gap-3 py-3">
                 <input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={selected} disabled={!selected && ana.strategy_ids.length >= 10} onChange={(e) => { a("strategy_ids")(e.target.checked ? [...ana.strategy_ids, s] : ana.strategy_ids.filter((x) => x !== s)); setAnalysisStale(true); }} />
                 <div className="min-w-0 flex-1"><StrategyItem id={s} withSources={false} />
-                  {!analysisStale && selected && recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3 text-sm"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}
+                  {!adviceStale && selected && recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3 text-sm"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}
                 </div>
               </label>;
             })}
@@ -211,6 +222,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
       <p className="text-sm text-muted">배경사건, 수정한 ABC, 학생의 지원 방식과 선택한 전략을 AI에 다시 보내 새 분석을 받습니다. 저장한 뒤에도 내용을 직접 확인해 주세요.</p>
       <ErrorBox message={error} />
       <div className="flex flex-wrap gap-2"><button type="button" className="btn" disabled={busy} onClick={reanalyze}>{busy ? "분석하는 중…" : "수정 후 다시 분석하기"}</button><button className="btn-primary" disabled={busy}>{busy ? "저장하는 중…" : "확인하고 저장"}</button><button type="button" className="btn" disabled={busy} onClick={onCancel}>취소</button></div>
+      </fieldset>
     </form>
   );
 }

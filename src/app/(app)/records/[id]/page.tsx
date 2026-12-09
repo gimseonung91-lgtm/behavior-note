@@ -72,7 +72,7 @@ export default function RecordPage() {
       <section className="sheet space-y-4" aria-label="분석">
         <div>
           <h2 className="text-xl font-bold">기능 가설: {FUNCTIONS[r.function].label}</h2>
-          <p className="text-sm text-muted">확신 수준 {CONFIDENCES[r.confidence]} · {SOURCE_LABEL[r.source]}{changedFrom && ` · AI 초안의 '${changedFrom}'에서 교사가 변경`}</p>
+          <p className="text-sm text-muted">확신 수준 {CONFIDENCES[r.confidence]} · {SOURCE_LABEL[r.source]}{changedFrom && ` · 첫 AI 초안의 '${changedFrom}'에서 변경`}</p>
         </div>
         {r.rationale && <p className="whitespace-pre-wrap">{r.rationale}</p>}
         {r.replacement_behaviors.length > 0 && <div><h3 className="font-bold">대체행동</h3><ul className="mt-2 space-y-3">{r.replacement_behaviors.map((x, i) => <li key={i} className="border-l-4 border-brand pl-3"><p className="font-semibold">{x.behavior}</p><p>{x.how}</p>{x.used != null && <p className="text-sm text-muted">이 상황에서 스스로 쓴 횟수 {x.used}회</p>}</li>)}</ul></div>}

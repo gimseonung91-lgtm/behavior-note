@@ -39,7 +39,7 @@ export const replacementSchema = z.object({ behavior: required(200, "대체행�
   used: z.number().int("횟수는 정수로 적어 주세요.").min(0).max(200).nullable().optional(),
 });
 
-export const strategyRecommendationSchema = z.object({
+const strategyRecommendationSchema = z.object({
   strategy_id: z.string().refine((id) => !!getStrategy(id), "알 수 없는 전략입니다."),
   recommendation: required(1000, "상황별 적용 조언을"),
   personalized: z.boolean().default(false),
@@ -66,6 +66,9 @@ export const aiDraftSchema = z.object({
 });
 export type AiDraft = z.infer<typeof aiDraftSchema>;
 
+/** 저장해 둔 초안. 전략별 조언이 생기기 전에 만든 초안에는 strategy_guidance 가 없다. */
+const storedDraftSchema = aiDraftSchema.extend({ strategy_guidance: aiDraftSchema.shape.strategy_guidance.default([]) });
+
 export const recordSchema = z.object({
   record: z.object({
     student_id: z.uuid("학생을 선택해 주세요."),
@@ -82,7 +85,7 @@ export const recordSchema = z.object({
   }),
   analysis: z.object({
     source: z.enum(["ai", "manual"]),
-    ai_draft: aiDraftSchema.nullable(),
+    ai_draft: storedDraftSchema.nullable(),
     function: z.enum(FUNCTION_KEYS),
     confidence: z.enum(keysOf(CONFIDENCES)),
     rationale: text(1000),

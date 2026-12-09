@@ -28,8 +28,8 @@ export const POST = route(async (req) => {
   dbCheck(priorError);
   const functions = (prior ?? []).map((p) => p.function as FunctionKey);
 
-  const aliases = all.map((s) => s.alias);
-  const mask = (value: string) => aliases.reduce((masked, alias) => maskAliases(masked, alias), value);
+  const others = all.filter((s) => s !== student).map((s) => s.alias);
+  const mask = (value: string) => maskAliases(value, student.alias, others);
   const masked = mask(text);
   const maskedContext = context ? { ...context, setting_event: mask(context.setting_event), antecedent: mask(context.antecedent), behavior: mask(context.behavior), consequence: mask(context.consequence), place: mask(context.place), strategy_ids: context.strategy_ids.filter((id) => !!getStrategy(id)) } : undefined;
   const draft = await generate(supabase, { system: ANALYZE_SYSTEM, prompt: analyzePrompt(student, masked, functions, maskedContext), schema: aiDraftSchema });

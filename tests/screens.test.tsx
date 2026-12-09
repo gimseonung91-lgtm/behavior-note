@@ -151,6 +151,25 @@ describe("기록하기", () => {
     expect(saved.teacher_note).toBe("메모");
     await waitFor(() => expect(screen.getAllByText("이 상황에서의 적용").length).toBeGreaterThan(0));
   });
+  it("다시 분석하지 않고 저장하면 ABC를 고친 기록에는 예전 조언을 남기지 않고, 전략만 뺀 기록에는 남은 전략의 조언을 지킨다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const advice = ["fct", "choice"].map((strategy_id) => ({ strategy_id, recommendation: `${strategy_id} 조언`, personalized: true }));
+    const id = await addRecord(sid, { strategy_ids: ["fct", "choice"], strategy_recommendations: advice });
+    const saved = async () => (await call("GET", `/api/records/${id}`)).data.record;
+    nav.params = { id };
+    render(<RecordPage />);
+    await click("수정");
+    await user.click(screen.getByText("choice 조언").closest("label")!.querySelector("input")!);
+    expect(screen.getByText("fct 조언")).toBeTruthy();
+    await click("확인하고 저장");
+    await waitFor(async () => expect((await saved()).strategy_recommendations).toEqual([advice[0]]));
+    await click("수정");
+    await fill(/^A 선행사건/, "친구가 큰 소리로 노래를 부름");
+    expect(screen.getByText(/이전 조언은 저장되지 않습니다/)).toBeTruthy();
+    await click("확인하고 저장");
+    await waitFor(async () => expect((await saved()).strategy_recommendations).toEqual([]));
+  });
   it("AI 재분석이 실패해도 교사가 수정한 맥락을 보존한다", async () => {
     await signUp();
     const id = await addRecord(await addStudent());

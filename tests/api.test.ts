@@ -109,6 +109,16 @@ describe("학생과 기록", () => {
 });
 
 describe("AI 정리", () => {
+  it("전략별 조언이 생기기 전에 만든 AI 초안이 있는 기록도 고쳐서 저장할 수 있다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const { strategy_guidance, ...oldDraft } = (await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다" })).data.draft;
+    expect(strategy_guidance.length).toBeGreaterThan(0);
+    const { status, data } = await call("POST", "/api/records", entry(sid, {}, { source: "ai", ai_draft: oldDraft }));
+    expect(status).toBe(200);
+    expect((await call("PUT", `/api/records/${data.id}`, entry(sid, { place: "도서관" }, { source: "ai", ai_draft: oldDraft }))).status).toBe(200);
+    expect((await call("GET", `/api/records/${data.id}`)).data.record).toMatchObject({ place: "도서관", ai_draft: { function: oldDraft.function } });
+  });
   it("초안의 전략을 목록으로 거르고 확신 수준을 낮추며, 별칭을 AI 에 보내지 않는다", async () => {
     await signUp();
     const sid = await addStudent("초록이");
@@ -143,6 +153,18 @@ describe("AI 정리", () => {
     expect(data.draft.strategy_guidance).toEqual(expect.arrayContaining([
       expect.objectContaining({ strategy_id: "fct", recommendation: expect.any(String) }),
     ]));
+  });
+  it("다른 학생의 별칭은 '또래'로 바꿔 누가 한 행동인지 구분해 보낸다", async () => {
+    await signUp();
+    const sid = await addStudent("초록이");
+    await addStudent("바다");
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    expect((await call("POST", "/api/analyze", { student_id: sid, text: "초록이가 바다를 손으로 밀었다", context: { antecedent: "바다가 블록을 가져감" } })).status).toBe(200);
+    expect(sent[0]).toContain("또래를 손으로 밀었다");
+    expect(sent[0]).toContain("또래가 블록을 가져감");
+    expect(sent[0]).not.toContain("바다");
   });
   it("전화번호가 있으면 AI 에 보내기 전에 막고, 없는 학생이면 404", async () => {
     await signUp();
