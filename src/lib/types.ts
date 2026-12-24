@@ -5,7 +5,10 @@ import type { MonthlyStats } from "./stats";
 export interface Student {
   id: string;
   alias: string;
+  /** 주장애 */
   disability: DisabilityKey;
+  /** 수반장애 */
+  co_disabilities: DisabilityKey[];
   school_level: keyof typeof SCHOOL_LEVELS;
   communication: keyof typeof COMMUNICATIONS;
   is_sample: boolean;
@@ -18,6 +21,7 @@ export interface RecordDetail {
   student_id: string;
   alias: string;
   disability: DisabilityKey;
+  co_disabilities?: DisabilityKey[] | null;
   occurred_at: string;
   place: string;
   raw_text: string;

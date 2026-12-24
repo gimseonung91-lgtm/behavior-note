@@ -24,12 +24,29 @@ export const needsSafetyNotice = (r: Observed & { intensity: number }) => r.inte
 /** 통증·질병·수면·투약 단서가 있는지 확인한다. 추정한 기능과 관계없이 건강 확인을 먼저 안내한다. */
 export const hasHealthClue = (r: Partial<Observed>) => HEALTH.some((rule) => rule.test(allText(r)));
 
-/** 건강 단서가 있으면 건강 확인을 맨 앞에 두고, 행동에 반응하지 않는 절차가 든 DRA 는 기본 추천에서 뺀다. */
-export function suggestStrategies(fn: FunctionKey, picked: string[], healthClue: boolean): string[] {
-  const allowed = strategiesFor(fn) as string[];
+const SUGGEST_MAX = 4;
+/** 기능에 맞는 첫 대체행동 교수 전략(예: 관심·회피·물건은 FCT). 장애 조합이 이것을 기본 추천에서 밀어내지 못하게 한다. */
+export const coreTeaching = (fn: FunctionKey) => (strategiesFor(fn) as string[]).find((id) => getStrategy(id)?.kind === "대체행동 교수");
+
+/** 장애 조합상 먼저 고려할 전략을 기능에 맞는 것만 앞으로 옮긴 순서. 화면의 표시와 기본 추천이 같은 순서를 쓴다. */
+export function preferOrder(fn: FunctionKey, prefer: readonly string[] = []): string[] {
+  const rank = (id: string) => { const i = prefer.indexOf(id); return i < 0 ? prefer.length : i; };
+  return (strategiesFor(fn) as string[]).map((id, i) => [id, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([id]) => id);
+}
+
+/**
+ * 건강 단서가 있으면 건강 확인을 맨 앞에 두고, 행동에 반응하지 않는 절차가 든 DRA 는 기본 추천에서 뺀다.
+ * prefer 는 학생의 장애 조합상 먼저 고려할 전략이다. 기능에 맞는 것만 앞으로 옮기되,
+ * 기능에 맞는 대체행동 교수(coreTeaching)는 늘 기본 추천에 남긴다. 장애명이 기능평가보다 계획을 앞서 정하지 않게 하기 위해서다.
+ */
+export function suggestStrategies(fn: FunctionKey, picked: string[], healthClue: boolean, prefer: readonly string[] = []): string[] {
+  const allowed = preferOrder(fn, prefer);
   const valid = [...new Set(picked)].filter((id) => allowed.includes(id));
   const ids = valid.length ? valid : allowed;
-  return (healthClue ? ["health", ...ids.filter((id) => id !== "health" && id !== "dra")] : ids).slice(0, 4);
+  const list = (healthClue ? ["health", ...ids.filter((id) => id !== "health" && id !== "dra")] : ids).slice(0, SUGGEST_MAX);
+  const core = coreTeaching(fn);
+  if (valid.length || !core || list.includes(core)) return list;
+  return [...list.slice(0, SUGGEST_MAX - 1), core];
 }
 
 const filled = (draft: AiDraft, k: InferableKey) => (k === "duration_min" ? draft.duration_min != null : !!draft[k].trim());
@@ -42,6 +59,8 @@ export interface InferOptions {
   provided?: Partial<Record<InferableKey, unknown>>;
   /** AI 에 보낸 교사 글(별칭을 가린 서술과 맥락). 주면 A·B·C 의 근거 구절이 이 글에 있는지 확인한다. */
   source?: string;
+  /** 학생의 장애 조합상 먼저 고려할 전략(supportPlan().prefer). AI 가 고른 전략이 모두 빠질 때 기본 추천 순서에 쓴다. */
+  prefer?: readonly string[];
 }
 
 /**
@@ -102,7 +121,7 @@ export function refineDraft(draft: AiDraft, prior: FunctionKey[], raw_text = "",
   const selected = [...new Set(requested)].filter((id) => allowed.includes(id) && !(healthClue && id === "dra"));
   const strategy_ids = selected.length
     ? [...(healthClue ? ["health"] : []), ...selected.filter((id) => !(healthClue && id === "health"))].slice(0, 10)
-    : suggestStrategies(draft.function, draft.strategy_ids, healthClue);
+    : suggestStrategies(draft.function, draft.strategy_ids, healthClue, opts?.prefer);
   const guidance = new Map(draft.strategy_guidance.map((x) => [x.strategy_id, x.recommendation.trim()]));
   const strategy_guidance = strategy_ids.map((id) => {
     const recommendation = guidance.get(id);

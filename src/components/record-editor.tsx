@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { HealthNotice, SafetyNotice, StrategyItem } from "@/components/evidence";
 import { Area, ErrorBox, PrivacyNotice, Select } from "@/components/ui";
-import { hasHealthClue, isTeacherWritten, needsSafetyNotice, replacementsFor, suggestStrategies, withInferenceNote } from "@/lib/analysis";
+import { hasHealthClue, isTeacherWritten, needsSafetyNotice, preferOrder, replacementsFor, suggestStrategies, withInferenceNote } from "@/lib/analysis";
 import { api, messageOf } from "@/lib/client";
 import { CONFIDENCES, FUNCTIONS, INFERABLE, INFERRED_NOTE, INTENSITIES, type FunctionKey, type InferableKey } from "@/lib/constants";
 import type { EditorValue } from "@/lib/editor";
+import { supportPlan } from "@/lib/knowledge/comorbidity";
 import { NEEDS, needProfile, templateNeedGuidance } from "@/lib/knowledge/needs";
 import { strategiesFor } from "@/lib/knowledge/strategies";
 import { localInputToIso } from "@/lib/time";
@@ -61,6 +62,8 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   const guessed = (k: InferableKey) => ana.inferred_fields.includes(k) && <InferredNote field={k} onConfirm={() => confirm(k)} />;
   const student = students.find((s) => s.id === rec.student_id);
   const profile = needProfile(student?.needs_answers);
+  /** 학생의 주장애·수반장애 조합상 먼저 고려할 전략. 기능에 맞는 것만 앞으로 온다. */
+  const prefer = student ? supportPlan(student.disability, student.co_disabilities).prefer as string[] : [];
   const hasProfile = !!profile?.top.length;
   /** B 를 추론했으면 그에 맞춰 정한 횟수·강도도 확인을 받는다. 교사가 둘 중 하나를 고치면 거둔다. */
   const fromGuessedB = ana.inferred_fields.includes("behavior") && !countsChecked && <p role="status" className="rounded-md border border-dashed border-line bg-brand-soft px-3 py-2 text-sm">횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.</p>;
@@ -84,7 +87,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
       function: fn,
       confidence: "low",
       rationale: p.rationale === p.ai_draft?.rationale ? "" : p.rationale,
-      strategy_ids: suggestStrategies(fn, [], healthClue),
+      strategy_ids: suggestStrategies(fn, [], healthClue, prefer),
       strategy_recommendations: [],
       replacement_behaviors: replacementsFor(fn, p.replacement_behaviors, initial.analysis.ai_draft?.replacement_behaviors),
       need_guidance: keepGuide ? p.need_guidance : guide && profile ? { needs: profile.top, guidance: guide, personalized: false } : null,
@@ -255,12 +258,12 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
           <legend className="label">사용할 전략</legend>
           <p className="mb-2 text-sm text-muted">추천 외 전략을 선택하면 다시 분석할 때 각 전략의 상황별 적용 조언을 받을 수 있습니다. 한 기록에 최대 10개까지 선택할 수 있습니다.</p>
           <div className="divide-y divide-line">
-            {[...new Set<string>([...strategiesFor(ana.function), ...ana.strategy_ids])].map((s) => {
+            {[...new Set<string>([...preferOrder(ana.function, prefer), ...ana.strategy_ids])].map((s) => {
               const selected = ana.strategy_ids.includes(s);
               const recommendation = ana.strategy_recommendations.find((x) => x.strategy_id === s);
               return <label key={s} className="flex cursor-pointer gap-3 py-3">
                 <input type="checkbox" className="mt-1 size-5 shrink-0 accent-brand" checked={selected} disabled={!selected && ana.strategy_ids.length >= 10} onChange={(e) => { a("strategy_ids")(e.target.checked ? [...ana.strategy_ids, s] : ana.strategy_ids.filter((x) => x !== s)); setAnalysisStale(true); }} />
-                <div className="min-w-0 flex-1"><StrategyItem id={s} withSources={false} />
+                <div className="min-w-0 flex-1">{prefer.includes(s) && (strategiesFor(ana.function) as string[]).includes(s) && <span className="chip mb-1 inline-block">장애 조합상 먼저 고려</span>}<StrategyItem id={s} withSources={false} />
                   {!adviceStale && selected && recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3 text-sm"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}
                 </div>
               </label>;

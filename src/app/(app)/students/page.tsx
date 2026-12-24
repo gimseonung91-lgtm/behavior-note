@@ -3,14 +3,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { Area, ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { api, messageOf, useApi } from "@/lib/client";
-import { COMMUNICATIONS, DISABILITIES, SCHOOL_LEVELS } from "@/lib/constants";
+import { SupportPlanView } from "@/components/support-plan";
+import { COMMUNICATIONS, DISABILITIES, DISABILITY_KEYS, SCHOOL_LEVELS } from "@/lib/constants";
+import { disabilityText } from "@/lib/knowledge/comorbidity";
 import { answeredCount, NEED_ANSWERS, NEED_ITEM_COUNT, NEED_ITEMS, NEED_ITEMS_HINT, NEED_KEYS, NEED_LEVELS, NEED_MAX, NEEDS, needProfile, needSummary, type NeedKey } from "@/lib/knowledge/needs";
 import type { Student } from "@/lib/types";
 
 type Answers = (number | null)[];
-type Form = Pick<Student, "alias" | "disability" | "school_level" | "communication" | "traits"> & { needs_answers: Answers | null };
-const EMPTY: Form = { alias: "", disability: "asd", school_level: "elementary", communication: "limited", traits: "", needs_answers: null };
-const toForm = ({ alias, disability, school_level, communication, traits, needs_answers }: Student): Form => ({ alias, disability, school_level, communication, traits: traits ?? "", needs_answers: needs_answers ?? null });
+type Form = Pick<Student, "alias" | "disability" | "co_disabilities" | "school_level" | "communication" | "traits"> & { needs_answers: Answers | null };
+const EMPTY: Form = { alias: "", disability: "asd", co_disabilities: [], school_level: "elementary", communication: "limited", traits: "", needs_answers: null };
+const toForm = ({ alias, disability, co_disabilities, school_level, communication, traits, needs_answers }: Student): Form => ({ alias, disability, co_disabilities: co_disabilities ?? [], school_level, communication, traits: traits ?? "", needs_answers: needs_answers ?? null });
 const complete = (a: Answers | null): a is number[] => !!a && a.every((x) => x != null);
 
 /** 욕구가 높은 학생을 대하는 방법. 화면에서는 접고 펼 수 있고, 인쇄할 때는 늘 펼쳐 둔다. */
@@ -107,18 +109,34 @@ function StudentForm({ initial, onSave, onCancel }: { initial: Form; onSave: (f:
     }
   };
   return (
-    <form className="sheet mb-5 space-y-4" onSubmit={submit}>
+    <form className="sheet mb-5 space-y-4 print:hidden" onSubmit={submit}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">
           <span className="label">별칭 *</span>
           <input className="field" required maxLength={20} value={form.alias} onChange={(e) => set("alias")(e.target.value)} placeholder="예: 구름, 초록이" />
           <span className="mt-1 block text-sm text-muted">이름, 초성, 학번처럼 누구인지 알 수 있는 말은 쓰지 마세요.</span>
         </label>
-        <Select label="장애영역" value={form.disability} options={DISABILITIES} onChange={set("disability")} />
+        {/* 주장애를 바꾸면 같은 장애가 수반장애에 남지 않게 뺀다. */}
+        <div>
+          <Select label="주 장애" value={form.disability} options={DISABILITIES} onChange={(v) => setForm({ ...form, disability: v, co_disabilities: form.co_disabilities.filter((k) => k !== v) })} />
+          <span className="mt-1 block text-sm text-muted">특수교육대상자로 선정된 장애, 또는 지원 요구가 가장 큰 장애를 고르세요.</span>
+        </div>
         <Select label="학교급" value={form.school_level} options={SCHOOL_LEVELS} onChange={set("school_level")} />
         <Select label="주된 의사소통 방식" value={form.communication} options={COMMUNICATIONS} onChange={set("communication")} />
       </div>
-      <Area label="학생의 특징 (선택)" rows={3} max={300} value={form.traits} onChange={set("traits")} hint="이 학생은 어떤 학생인가요? 좋아하는 것과 힘들어하는 것, 잘 통하는 칭찬·말투, 수업에서 자주 보이는 모습을 적어 주세요. 이 글은 행동을 AI로 분석할 때 구글로 함께 전송되므로 누구인지 알 수 있는 내용은 빼 주세요." />
+      <fieldset>
+        <legend className="label">수반 장애 (함께 있으면 모두 고르세요)</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          {DISABILITY_KEYS.filter((k) => k !== form.disability).map((k) => (
+            <label key={k} className="flex min-h-9 cursor-pointer items-center gap-2">
+              <input type="checkbox" className="size-5 accent-brand" checked={form.co_disabilities.includes(k)} onChange={(e) => set("co_disabilities")(e.target.checked ? [...form.co_disabilities, k] : form.co_disabilities.filter((x) => x !== k))} />{DISABILITIES[k]}
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-sm text-muted">주 장애의 지원을 기본으로 하고, 함께 있는 장애마다 바꿀 점과 겹칠 때의 지침을 더해 지원 계획과 AI 분석에 반영합니다. 예를 들어 정서·행동장애로 선정된 학생이 ADHD 진단도 함께 받았다면 ADHD도 고르세요.</p>
+        <SupportPlanView primary={form.disability} co={form.co_disabilities} />
+      </fieldset>
+      <Area label="학생의 특징 (선택)" rows={3} max={300} value={form.traits} onChange={set("traits")} hint="이 학생은 어떤 학생인가요? 좋아하는 것과 힘들어하는 것, 잘 통하는 칭찬·말투, 수업에서 자주 보이는 모습을 적어 주세요. 이 글은 행동을 AI로 분석할 때 구글로 함께 전송되므로 누구인지 알 수 있는 내용과 약 이름·용량 같은 건강 정보는 빼 주세요." />
       <section className="space-y-3 border-t border-line pt-4" aria-labelledby="needs-h">
         <div>
           <h3 id="needs-h" className="label">욕구 관찰 (선택)</h3>
@@ -182,7 +200,8 @@ export default function StudentsPage() {
         {data?.students.map((s) => (
           <li key={s.id} className="sheet">
             <h2 className="text-lg font-bold">{s.alias}</h2>
-            <p className="mt-1 text-muted">{DISABILITIES[s.disability]} · {SCHOOL_LEVELS[s.school_level]} · {COMMUNICATIONS[s.communication]}</p>
+            <p className="mt-1 text-muted">{disabilityText(s.disability, s.co_disabilities)} · {SCHOOL_LEVELS[s.school_level]} · {COMMUNICATIONS[s.communication]}</p>
+            <SupportPlanView primary={s.disability} co={s.co_disabilities} />
             {s.traits && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>특징</strong> {s.traits}</p>}
             {s.needs_answers ? <NeedProfileView answers={s.needs_answers} /> : <p className="mt-2 text-sm text-muted">욕구 관찰 문항에 답하지 않았습니다. &lsquo;정보 수정&rsquo;에서 답하면 지도 방법에 반영됩니다.</p>}
             <div className="mt-4 flex flex-wrap gap-2"><Link className="btn-primary" href={`/records/new?student=${s.id}`}>기록하기</Link><Link className="btn" href={`/records?student=${s.id}`}>기록 보기</Link></div>

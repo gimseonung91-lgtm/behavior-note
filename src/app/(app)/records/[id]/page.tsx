@@ -7,8 +7,9 @@ import { InferredNote, RecordEditor } from "@/components/record-editor";
 import { ErrorBox, Loading, PageTitle } from "@/components/ui";
 import { hasHealthClue, needsSafetyNotice } from "@/lib/analysis";
 import { api, messageOf, useApi } from "@/lib/client";
-import { CONFIDENCES, DISABILITIES, FUNCTIONS, INFERABLE, INTENSITIES, type InferableKey } from "@/lib/constants";
+import { CONFIDENCES, FUNCTIONS, INFERABLE, INTENSITIES, type InferableKey } from "@/lib/constants";
 import { NEEDS } from "@/lib/knowledge/needs";
+import { disabilityText } from "@/lib/knowledge/comorbidity";
 import { fromDetail } from "@/lib/editor";
 import { formatKst, toKst } from "@/lib/time";
 import { selectedPath, useSelection } from "@/lib/selection";
@@ -61,7 +62,7 @@ export default function RecordPage() {
   return (
     <div className="space-y-5">
       <PageTitle title="ABC 관찰 기록" action={<div className="no-print flex flex-wrap gap-2"><button className="btn" onClick={() => window.print()}>인쇄</button><button className="btn" disabled={!students.data} onClick={() => setEditing(true)}>수정</button><button className="btn-danger" disabled={busy} onClick={remove}>삭제</button></div>}>
-        {[r.alias, DISABILITIES[r.disability], formatKst(r.occurred_at), r.place].filter(Boolean).join(" · ")}
+        {[r.alias, disabilityText(r.disability, r.co_disabilities), formatKst(r.occurred_at), r.place].filter(Boolean).join(" · ")}
       </PageTitle>
       <ErrorBox message={actionError} />
       <div className="no-print flex flex-wrap gap-4 text-sm"><Link href={selectedPath("/reports", recordSelection)} onClick={() => setSelection(recordSelection)} className="text-brand underline">이 기록의 월별보고서 보기</Link><Link href={selectedPath("/records", recordSelection)} onClick={() => setSelection(recordSelection)} className="text-brand underline">같은 학생·달 기록 목록</Link></div>

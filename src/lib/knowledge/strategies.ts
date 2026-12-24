@@ -32,6 +32,7 @@ export const STRATEGIES = {
   movement: { title: "움직임·휴식 시간 넣기", kind: "예방", functions: ["escape", "sensory"], how: "집중이 무너지기 전에 짧은 휴식이나 몸을 움직이는 심부름을 일과에 미리 넣습니다.", sources: ["cdcAdhd"] },
   health: { title: "건강 상태 먼저 확인하기", kind: "예방", functions: ["physical", "unclear"], how: "통증·수면·배변·투약 변화를 보호자와 보건교사에게 확인하고, 의심되면 진료를 먼저 권합니다. 건강 문제를 확인하기 전에는 행동을 무시하지 않습니다.", sources: ["guidebook"] },
   painwords: { title: "'아파요' 표현 가르치기", kind: "대체행동 교수", functions: ["physical"], how: "아픈 곳을 가리키거나 그림카드·몸 그림으로 알리는 방법을 평소에 연습합니다.", sources: ["guidebook"] },
+  drc: { title: "일일 행동 기록표(학교-가정 알림장)", kind: "반응", functions: ["attention", "escape", "tangible"], how: "지킬 목표 행동을 2~3개로 정해 수업마다 표시하고, 하루가 끝나면 학생과 함께 확인한 뒤 가정에 보냅니다. 목표에 이르면 약속한 보상을 주고, 지키지 못한 날도 꾸중보다 다음 목표를 함께 정합니다.", sources: ["fabiano2010", "cdcAdhd"], note: "근거는 ADHD 학생(반항·품행 문제가 함께 있는 학생 포함) 연구이며, 학업 성취 효과는 확인되지 않았습니다." },
   observe: { title: "더 관찰하고 가설 세우기", kind: "예방", functions: ["unclear"], how: "같은 행동을 다른 시간·장소에서 여러 번 기록하고, 행동기능설문지(QABF) 같은 간접평가와 함께 검토합니다.", sources: ["guidebook", "tereshko2023"] },
 } satisfies Record<string, Strategy>;
 export type StrategyId = keyof typeof STRATEGIES;

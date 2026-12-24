@@ -24,6 +24,8 @@ interface SampleRecord {
 export interface SampleStudent {
   alias: string;
   disability: DisabilityKey;
+  /** 수반장애. 지어낸 예시다. */
+  co_disabilities: DisabilityKey[];
   school_level: "elementary" | "middle" | "high";
   communication: "verbal" | "limited" | "aac";
   /** 욕구 관찰 문항의 답(knowledge/needs 의 NEED_ITEMS 순서). 지어낸 값이다. */
@@ -36,7 +38,7 @@ const escapeAlt: [string, string] = ["'쉬고 싶어요' 카드를 교사에게 
 
 export const SAMPLE_STUDENTS: SampleStudent[] = [
   {
-    alias: "예시-구름", disability: "asd", school_level: "elementary", communication: "aac",
+    alias: "예시-구름", disability: "asd", co_disabilities: ["id"], school_level: "elementary", communication: "aac",
     // 생존·안정 높음
     needs_answers: [3, 3, 2, 1, 1, 0, 0, 1, 1, 1, 2, 1, 2, 1, 1],
     traits: "기차 그림을 좋아하고 일과표를 자주 확인한다. 큰 소리와 갑작스러운 변경을 힘들어한다.",
@@ -48,7 +50,7 @@ export const SAMPLE_STUDENTS: SampleStudent[] = [
     ],
   },
   {
-    alias: "예시-바다", disability: "id", school_level: "middle", communication: "limited",
+    alias: "예시-바다", disability: "id", co_disabilities: [], school_level: "middle", communication: "limited",
     // 사랑·소속 높음
     needs_answers: [1, 1, 0, 3, 3, 2, 1, 2, 0, 1, 0, 1, 2, 1, 1],
     traits: "교사 곁에 있는 것을 좋아하고 칭찬을 받으면 오래 웃는다. 혼자 하는 과제는 금방 멈춘다.",
@@ -58,7 +60,7 @@ export const SAMPLE_STUDENTS: SampleStudent[] = [
     ],
   },
   {
-    alias: "예시-번개", disability: "adhd", school_level: "elementary", communication: "verbal",
+    alias: "예시-번개", disability: "adhd", co_disabilities: ["ebd"], school_level: "elementary", communication: "verbal",
     // 즐거움 높음, 자유 보통
     needs_answers: [0, 0, 0, 1, 1, 1, 2, 2, 1, 2, 2, 2, 3, 3, 3],
     traits: "퀴즈와 몸으로 하는 활동에 잘 참여한다. 설명이 길어지면 자리를 뜬다.",

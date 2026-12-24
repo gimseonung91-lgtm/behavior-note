@@ -2,6 +2,7 @@ import { hasHealthClue, refineDraft } from "@/lib/analysis";
 import type { FunctionKey, InferableKey } from "@/lib/constants";
 import { maskAliases } from "@/lib/privacy";
 import { aiDraftSchema, analyzeSchema, type AiDraft, type NeedGuidance } from "@/lib/schemas";
+import { supportPlan } from "@/lib/knowledge/comorbidity";
 import { HEALTH_FIRST, needProfile, templateNeedGuidance, type NeedProfile } from "@/lib/knowledge/needs";
 import { getStrategy } from "@/lib/knowledge/strategies";
 import { generate } from "@/lib/server/gemini";
@@ -44,7 +45,7 @@ export const POST = route(async (req) => {
   // AI 가 본 글(별칭을 가린 서술과 맥락)에 근거 구절이 있는지 확인해 추론한 칸을 정한다.
   const source = [masked, maskedContext?.setting_event, maskedContext?.antecedent, maskedContext?.behavior, maskedContext?.consequence].filter(Boolean).join("\n");
   const fullText = [text, ...contextText].join("\n");
-  const draft = refineDraft(raw, functions, fullText, context?.strategy_ids, { provided: context, source });
+  const draft = refineDraft(raw, functions, fullText, context?.strategy_ids, { provided: context, source, prefer: supportPlan(student.disability, student.co_disabilities).prefer });
   return { draft, need_guidance: needGuidanceOf(profile, draft, hasHealthClue({ ...draft, raw_text: fullText })) };
 });
 
