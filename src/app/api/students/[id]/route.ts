@@ -8,7 +8,7 @@ export const PUT = route<Ctx>(async (req, { params }) => {
   const id = await uuidParam(params);
   const { supabase } = await requireUser();
   const { confirmNames, ...student } = await readJson(req, studentSchema);
-  guardPrivacy(confirmNames, student.alias, `${student.alias} 학생`);
+  guardPrivacy(confirmNames, student.alias, `${student.alias} 학생`, student.traits);
   const { data, error } = await supabase.from("students").update(student).eq("id", id).select();
   dbCheck(error);
   if (!data?.length) throw new ApiError(404, "학생을 찾을 수 없습니다.");

@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HealthNotice, SafetyNotice, StrategyItem } from "@/components/evidence";
-import { RecordEditor } from "@/components/record-editor";
+import { InferredNote, RecordEditor } from "@/components/record-editor";
 import { ErrorBox, Loading, PageTitle } from "@/components/ui";
 import { hasHealthClue, needsSafetyNotice } from "@/lib/analysis";
 import { api, messageOf, useApi } from "@/lib/client";
-import { CONFIDENCES, DISABILITIES, FUNCTIONS, INTENSITIES } from "@/lib/constants";
+import { CONFIDENCES, DISABILITIES, FUNCTIONS, INFERABLE, INTENSITIES, type InferableKey } from "@/lib/constants";
+import { NEEDS } from "@/lib/knowledge/needs";
 import { fromDetail } from "@/lib/editor";
 import { formatKst, toKst } from "@/lib/time";
 import { selectedPath, useSelection } from "@/lib/selection";
@@ -49,10 +50,12 @@ export default function RecordPage() {
     }
   };
   const boxes = [
-    ["A 선행사건", r.antecedent, "border-ante bg-ante-soft", "text-ante"],
-    ["B 행동", r.behavior, "border-beh bg-beh-soft", "text-beh"],
-    ["C 후속결과", r.consequence, "border-cons bg-cons-soft", "text-cons"],
-  ];
+    ["A 선행사건", r.antecedent, "border-ante bg-ante-soft", "text-ante", "antecedent"],
+    ["B 행동", r.behavior, "border-beh bg-beh-soft", "text-beh", "behavior"],
+    ["C 후속결과", r.consequence, "border-cons bg-cons-soft", "text-cons", "consequence"],
+  ] as const;
+  const inferred = r.inferred_fields ?? [];
+  const guessed = (k: InferableKey) => inferred.includes(k) && <InferredNote field={k} />;
   const changedFrom = r.ai_draft && r.ai_draft.function !== r.function ? FUNCTIONS[r.ai_draft.function].label : null;
 
   return (
@@ -65,9 +68,12 @@ export default function RecordPage() {
       {needsSafetyNotice(r) && <SafetyNotice />}
       {(r.function === "physical" || hasHealthClue(r)) && <HealthNotice />}
       <section className="sheet" aria-label="관찰 내용">
-        {r.setting_event && <p className="mb-4"><strong>배경사건</strong> {r.setting_event}</p>}
-        <dl className="grid gap-3 lg:grid-cols-3">{boxes.map(([name, text, box, tone]) => <div key={name} className={`rounded-md border-t-4 p-4 ${box}`}><dt className={`font-bold ${tone}`}>{name}</dt><dd className="mt-1">{text}</dd></div>)}</dl>
-        <p className="mt-4 text-muted">횟수 {r.frequency}회 · 지속 시간 {r.duration_min == null ? "기록 없음" : `${Number(r.duration_min)}분`} · 강도 {INTENSITIES[r.intensity as 1 | 2 | 3]}</p>
+        {inferred.length > 0 && <p role="note" className="notice mb-4"><strong>추론·확인 전인 칸이 있습니다.</strong> {inferred.map((k) => INFERABLE[k].label).join(", ")}은(는) 적지 않아 AI가 추론한 내용입니다. 맞으면 &lsquo;수정&rsquo;에서 확인해 주세요.</p>}
+        {r.setting_event && <div className="mb-4"><p><strong>배경사건</strong> {r.setting_event}</p>{guessed("setting_event")}</div>}
+        <dl className="grid gap-3 lg:grid-cols-3">{boxes.map(([name, text, box, tone, key]) => <div key={name} className={`rounded-md border-t-4 p-4 ${box}`}><dt className={`font-bold ${tone}`}>{name}</dt><dd className="mt-1">{text}</dd>{guessed(key)}</div>)}</dl>
+        <p className="mt-4 text-muted">{r.place && `장소 ${r.place} · `}횟수 {r.frequency}회 · 지속 시간 {r.duration_min == null ? "기록 없음" : `${Number(r.duration_min)}분`} · 강도 {INTENSITIES[r.intensity as 1 | 2 | 3]}</p>
+        {guessed("place")}{guessed("duration_min")}
+        {inferred.includes("behavior") && <p role="status" className="mt-1 rounded-md border border-dashed border-line bg-brand-soft px-3 py-2 text-sm">횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.</p>}
       </section>
       <section className="sheet space-y-4" aria-label="분석">
         <div>
@@ -80,6 +86,7 @@ export default function RecordPage() {
           const recommendation = r.strategy_recommendations?.find((x) => x.strategy_id === s);
           return <div key={s}><StrategyItem id={s} />{recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}</div>;
         })}</div></div>}
+        {r.need_guidance && <div><h3 className="font-bold">학생의 욕구를 반영한 지도</h3><div className="mt-2 rounded-md bg-brand-soft p-3"><p className="text-sm"><strong>{r.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {r.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p><p className="mt-1 whitespace-pre-wrap">{r.need_guidance.guidance}</p></div><p className="mt-1 text-sm text-muted">욕구는 교사 관찰로 정리한 참고 관점이며 기능 가설을 대신하지 않습니다.</p></div>}
         {r.needs_check.length > 0 && <div><h3 className="font-bold">더 확인할 점</h3><ul className="mt-1 list-disc pl-5">{r.needs_check.map((q) => <li key={q}>{q}</li>)}</ul></div>}
         {r.teacher_note && <div><h3 className="font-bold">교사 메모</h3><p className="whitespace-pre-wrap">{r.teacher_note}</p></div>}
       </section>

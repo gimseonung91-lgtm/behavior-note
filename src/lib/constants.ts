@@ -34,4 +34,20 @@ export const CONFIDENCES = { low: "낮음", medium: "보통", high: "높음" } a
 export type Confidence = keyof typeof CONFIDENCES;
 export const INTENSITIES = { 1: "약함", 2: "보통", 3: "강함" } as const;
 
-export const keysOf = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
+/**
+ * 교사가 적지 않아 AI 가 추론해 채울 수 있는 칸. question 은 교사에게 확인을 받는 말이다.
+ * 횟수·강도는 늘 값이 있어 넣지 않는다.
+ */
+export const INFERABLE = {
+  setting_event: { label: "배경사건", question: "행동 전에 이런 일이 있었나요?" },
+  antecedent: { label: "A 선행사건", question: "행동 직전에 이런 일이 있었나요?" },
+  behavior: { label: "B 행동", question: "학생이 이렇게 행동한 게 맞나요?" },
+  consequence: { label: "C 후속결과", question: "이런 결과로 이어진 게 맞나요?" },
+  place: { label: "장소", question: "이 장소에서 일어난 게 맞나요?" },
+  duration_min: { label: "지속 시간", question: "행동이 이 정도 이어진 게 맞나요?" },
+} as const;
+export type InferableKey = keyof typeof INFERABLE;
+export const INFERABLE_KEYS = Object.keys(INFERABLE) as [InferableKey, ...InferableKey[]];
+export const INFERRED_NOTE = "내용이 입력되지 않아 추론했습니다.";
+
+export const keysOf =<T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];

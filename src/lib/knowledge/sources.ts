@@ -78,5 +78,16 @@ export const SOURCES = {
     checked: "초록",
     finding: "ABC 서술 기록 같은 기술평가는 널리 쓰이지만 타당도가 일정하지 않으며, 기능분석이 더 유용하다는 비교 연구가 있다. 이 앱이 결과를 '가설'로만 표시하는 이유다.",
   },
+  needsCoaching: {
+    citation: "김현섭. 수업성찰·수업관찰·수업코칭·수업나눔 연수 강의안(천안 1~4). 수업디자인연구소.",
+    checked: "원문",
+    finding: "글래서의 다섯 기본 욕구(생존·사랑·힘·자유·즐거움)는 누구나 갖고 강도만 다르며, 같은 욕구가 긍정·부정 방향의 행동으로 나타난다고 설명한다. 욕구별 선호 언어와 칭찬 방식, 교사·학생 욕구의 충돌을 제시하고, 심리 도구는 참고용으로만 쓰라고 권한다. 연수 자료이며 검증된 검사 도구가 아니다.",
+  },
+  erwin2003: {
+    citation: "Erwin, J. C. (2003). Giving students what they need. Educational Leadership, 61(1). ASCD.",
+    url: "https://ascd.org/el/articles/giving-students-what-they-need",
+    checked: "원문",
+    finding: "선택이론의 다섯 욕구별 교실 실천(일관된 일과, 이름 불러 맞이하기와 협동학습, 학생 목소리와 다시 해 볼 기회, 자리·과제 선택, 복습 게임)을 제시한다. 실천 사례를 모은 글이며 효과를 검증한 연구는 아니다.",
+  },
 } satisfies Record<string, Source>;
 export type SourceId = keyof typeof SOURCES;

@@ -6,7 +6,8 @@ const top = (rows: { label: string; count: number }[]) => [...rows].sort((a, b) 
 
 /** 기록이 적을 때는 AI 글에도 서버가 이 문장을 반드시 붙인다. */
 export const limitNote = (s: MonthlyStats) =>
-  s.records < 5 ? `기록이 ${s.records}건뿐이어서 경향으로 보기 어렵습니다.` : "기능은 관찰 기록에 근거한 가설입니다.";
+  (s.records < 5 ? `기록이 ${s.records}건뿐이어서 경향으로 보기 어렵습니다.` : "기능은 관찰 기록에 근거한 가설입니다.")
+  + (s.inferredRecords ? ` 이 가운데 ${s.inferredRecords}건은 교사가 적지 않아 AI가 추론한 A·B·C를 아직 확인하지 않은 기록입니다.` : "");
 
 /** 대체행동 문장도 AI 가 아니라 서버가 쓴다. 효과로 단정하지 않는다. */
 export function replacementNote(s: MonthlyStats): string {
