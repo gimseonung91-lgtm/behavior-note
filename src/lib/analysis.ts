@@ -75,6 +75,9 @@ export function inferredFields(draft: AiDraft, opts: InferOptions = {}): Inferab
   // 근거 구절은 교사 글에 그대로 있어야 하고, 너무 짧은 조각("교사")이 아니어야 하며, 채운 칸의 내용과 겹쳐야 한다.
   const unquoted = (k: InferableKey) => {
     if (source == null || !(ABC as readonly string[]).includes(k)) return false;
+    const value = plain(draft[k as (typeof ABC)[number]]);
+    // 칸 내용이 교사 글에 그대로 있으면(예: '울었다') 짧아도 교사가 쓴 것이다.
+    if (value.length >= 2 && source.includes(value)) return false;
     const quote = plain(draft.evidence?.[k as (typeof ABC)[number]] ?? "");
     return quote.length < MIN_QUOTE || !source.includes(quote) || sharedPairs(quote, plain(draft[k as (typeof ABC)[number]])) < 2;
   };

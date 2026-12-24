@@ -531,8 +531,9 @@ describe("수업코칭: 학생 욕구와 추론한 칸", () => {
     expect(data.student).toMatchObject({ traits: "블록 놀이를 좋아함", needs_answers: needAnswers });
     expect((await call("POST", "/api/students", { ...profile, alias: "바다", needs_answers: [1, 2] })).status).toBe(400);
     expect((await call("POST", "/api/students", { ...profile, alias: "바다", traits: "보호자 010-1234-5678" })).status).toBe(422);
+    // needs_answers 는 null 로 보냈으니 비우고, 보내지 않은 traits 는 저장값을 지킨다.
     const cleared = await call("PUT", `/api/students/${data.student.id}`, { ...profile, alias: "초록이", needs_answers: null });
-    expect(cleared.data.student).toMatchObject({ needs_answers: null, traits: "" });
+    expect(cleared.data.student).toMatchObject({ needs_answers: null, traits: "블록 놀이를 좋아함" });
   });
   it("욕구 프로필이 있으면 AI 에 보내고 욕구 반영 지도를 돌려주며, 특징의 별칭은 가린다", async () => {
     await signUp();

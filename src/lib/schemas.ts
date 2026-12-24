@@ -30,7 +30,13 @@ export const studentSchema = studentFields.transform((s) => ({ ...s, co_disabili
  * 학생 정보 수정. 수반장애를 보내지 않은 요청(예전 화면, 다른 호출자)이 기존 값을 지우지 않게, 칸이 없으면 undefined 로 둔다.
  * 서버가 기존 값을 읽어 새 주장애에 맞게 다시 정리한다.
  */
-export const studentUpdateSchema = studentFields.extend({ co_disabilities: z.array(z.enum(DISABILITY_KEYS)).max(DISABILITY_KEYS.length).optional() });
+export const studentUpdateSchema = studentFields.extend({
+  co_disabilities: z.array(z.enum(DISABILITY_KEYS)).max(DISABILITY_KEYS.length).optional(),
+  // 보내지 않은 칸은 undefined 로 두어 저장값을 지킨다. null·"" 을 보내면 비운다.
+  needs_answers: z.array(z.number().int().min(0).max(3).nullable()).length(NEED_ITEM_COUNT, "욕구 관찰 문항 수가 맞지 않습니다.").nullable().optional()
+    .transform((a) => (a && a.every((x) => x == null) ? null : a)),
+  traits: text(300).optional(),
+});
 
 export const analyzeSchema = z.object({
   student_id: z.uuid("학생을 선택해 주세요."),

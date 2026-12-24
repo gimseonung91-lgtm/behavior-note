@@ -18,7 +18,9 @@ export const PUT = route<Ctx>(async (req, { params }) => {
     if (!current?.length) throw new ApiError(404, "학생을 찾을 수 없습니다.");
     co = current[0].co_disabilities ?? [];
   }
-  const { data, error } = await supabase.from("students").update({ ...student, co_disabilities: normalizeCo(student.disability, co) }).eq("id", id).select();
+  // 보내지 않은 칸(undefined)은 바꾸지 않는다.
+  const changes = Object.fromEntries(Object.entries({ ...student, co_disabilities: normalizeCo(student.disability, co) }).filter(([, v]) => v !== undefined));
+  const { data, error } = await supabase.from("students").update(changes).eq("id", id).select();
   dbCheck(error);
   if (!data?.length) throw new ApiError(404, "학생을 찾을 수 없습니다.");
   return { student: data[0] };

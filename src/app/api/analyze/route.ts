@@ -29,7 +29,8 @@ export const POST = route(async (req) => {
   const student = all.find((s) => s.id === student_id);
   if (!student) throw new ApiError(404, "학생을 찾을 수 없습니다.");
   // 학생 특징 메모도 분석 때마다 구글로 가므로, 저장할 때와 같이 다시 점검한다.
-  guardPrivacy(confirmNames, student.traits ?? "");
+  // 이름 의심 낱말은 학생을 저장할 때 이미 확인받았으므로, 여기서는 전화번호 같은 확실한 식별정보만 막는다.
+  guardPrivacy(true, student.traits ?? "");
 
   const { data: prior, error: priorError } = await supabase.from("record_details").select("function, inferred_fields").eq("student_id", student_id).order("occurred_at", { ascending: false }).limit(10);
   dbCheck(priorError);

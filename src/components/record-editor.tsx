@@ -37,7 +37,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   const [kept, setKept] = useState(false); // 기능을 바꿀 때 교사가 적은 대체행동을 남겼는지
   const [analysisStale, setAnalysisStale] = useState(false);
   const [adviceStale, setAdviceStale] = useState(false);
-  const [guideEdited, setGuideEdited] = useState(false); // 교사가 욕구 반영 지도 문장을 직접 고쳤는지
+  const [guideEdited, setGuideEdited] = useState(!!initial.analysis.need_guidance?.edited); // 교사가 욕구 반영 지도 문장을 직접 고쳤는지(저장된 기록이면 그 값부터)
   const [guideFnChanged, setGuideFnChanged] = useState(false); // 교사가 고친 지도를 남긴 채 기능을 바꿨는지
   const [countsChecked, setCountsChecked] = useState(false); // B 추론에 딸린 횟수·강도를 교사가 직접 고쳤는지
   const [busy, setBusy] = useState(false);
@@ -78,8 +78,9 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
    */
   const changeFunction = (fn: FunctionKey) => {
     setKept(ana.replacement_behaviors.some(written));
-    const keepGuide = guideEdited && !!ana.need_guidance;
-    const guide = profile && ana.need_guidance && !keepGuide ? templateNeedGuidance(profile, fn, healthClue) : "";
+    // 판단 보류에는 욕구 지도를 두지 않는다. 그 밖에는 교사가 고친 문장을 지키고, 없으면 새 기능에 맞춘 기본 안내를 만든다.
+    const keepGuide = fn !== "unclear" && guideEdited && !!ana.need_guidance;
+    const guide = profile?.top.length && !keepGuide ? templateNeedGuidance(profile, fn, healthClue) : "";
     setGuideFnChanged(keepGuide);
     if (!keepGuide) setGuideEdited(false);
     setAna((p) => ({
@@ -123,9 +124,9 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
             behavior: sent("behavior", rec.behavior, ""),
             consequence: sent("consequence", rec.consequence, ""),
             place: sent("place", rec.place, ""),
-            frequency: rec.frequency,
+            // B 를 추론해 확인하지 않았으면 그에 맞춰 정한 횟수·강도도 교사 값이 아니므로 보내지 않는다.
+            ...(unsure("behavior") && !countsChecked ? {} : { frequency: rec.frequency, intensity: rec.intensity }),
             duration_min: sent("duration_min", rec.duration_min, null),
-            intensity: rec.intensity,
             strategy_ids: ana.strategy_ids,
           },
         },
