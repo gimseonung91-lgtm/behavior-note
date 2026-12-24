@@ -699,3 +699,21 @@ describe("장애 조합 재검토 반영 (API)", () => {
     expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "id", co_disabilities: [] })).data.student.co_disabilities).toEqual([]);
   });
 });
+
+describe("버그 재현: 건강 확인 문장을 두 번 붙이지 않는다", () => {
+  it("AI 지도가 이미 건강 확인으로 시작하면 서버가 같은 문장을 또 붙이지 않는다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", needs_answers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0] });
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
+      const res = await real(u, init);
+      if (!String(u).includes(":generateContent")) return res;
+      const body = await res.json();
+      const draft = JSON.parse(body.candidates[0].content.parts[0].text);
+      body.candidates[0].content.parts[0].text = JSON.stringify({ ...draft, need_guidance: "먼저 보건교사와 함께 건강 상태를 확인합니다. 그 뒤 과제 순서를 고르게 합니다." });
+      return Response.json(body);
+    });
+    const res = await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다", context: { setting_event: "배가 아프다고 함" } });
+    expect(res.data.need_guidance.guidance.match(/건강 상태/g)).toHaveLength(1);
+  });
+});

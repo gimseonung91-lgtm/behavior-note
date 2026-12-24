@@ -822,3 +822,23 @@ describe("장애 조합 재검토 반영", () => {
     expect(chips.length).toBeLessThanOrEqual(4);
   });
 });
+
+describe("버그 재현: 교사가 고친 욕구 지도", () => {
+  it("교사가 고쳐 저장한 지도는 기록 상세에서도 '교사가 고친 지도'로 보인다", async () => {
+    await signUp();
+    await call("POST", "/api/students", { alias: "초록이", disability: "id", school_level: "middle", communication: "limited", needs_answers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0] });
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다. 받아쓰기가 끝나자 스스로 나왔다.");
+    await click("AI로 ABC 정리하기");
+    await screen.findByLabelText("욕구를 반영한 지도 내용");
+    await fill("욕구를 반영한 지도 내용", "교사가 직접 다듬은 지도");
+    await click("확인하고 저장");
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    cleanup();
+    nav.params = { id: nav.push.mock.calls[0][0].split("/").pop() };
+    render(<RecordPage />);
+    expect(await screen.findByText("교사가 직접 다듬은 지도")).toBeTruthy();
+    expect(screen.getByText(/교사가 고친 지도/)).toBeTruthy();
+    expect(screen.queryByText(/이 상황에 맞춘 지도/)).toBeNull();
+  });
+});

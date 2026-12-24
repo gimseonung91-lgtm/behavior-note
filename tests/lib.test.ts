@@ -490,3 +490,15 @@ describe("기능을 바꿀 때의 대체행동", () => {
     expect(replacementsFor("attention", five)).toEqual(five);
   });
 });
+
+describe("버그 재현: AI 가 고른 전략에서도 기능에 맞는 대체행동 교수를 지킨다", () => {
+  it("AI 가 보상 체계만 골라도 기능에 맞는 대체행동 교수(FCT)를 함께 남긴다", () => {
+    const result = refineDraft({ ...draft, function: "escape", strategy_ids: ["token", "drc"] }, five);
+    expect(result.strategy_ids).toContain("fct");
+    expect(result.strategy_ids).toEqual(expect.arrayContaining(["token", "drc"]));
+  });
+  it("교사가 직접 고른 전략은 바꾸지 않는다", () => {
+    const result = refineDraft({ ...draft, function: "escape", strategy_ids: ["token"] }, five, "", ["token"]);
+    expect(result.strategy_ids).toEqual(["token"]);
+  });
+});
