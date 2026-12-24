@@ -502,3 +502,15 @@ describe("버그 재현: AI 가 고른 전략에서도 기능에 맞는 대체�
     expect(result.strategy_ids).toEqual(["token"]);
   });
 });
+
+describe("코드 리뷰 재현: 짧은 행동", () => {
+  it("3. '울었다'처럼 짧아도 교사 글에 그대로 있는 칸은 추론으로 보지 않는다", () => {
+    const result = refineDraft({ ...draft, behavior: "울었다", evidence: { ...draft.evidence, behavior: "울었다" } }, five, "", undefined, { source: "학습지를 줌. 수업 중 울었다. 학습지를 치움." });
+    expect(result.inferred_fields).not.toContain("behavior");
+    expect(result.confidence).toBe("high");
+  });
+  it("3. 짧은 조각이 교사 글에 있어도 칸 내용과 무관하면 여전히 추론으로 본다", () => {
+    const result = refineDraft({ ...draft, consequence: "교사가 활동을 중단시켰다", evidence: { ...draft.evidence, consequence: "교사" } }, five, "", undefined, { source: "학습지를 줌. 소리 지름. 교사가 옆에 있었다." });
+    expect(result.inferred_fields).toContain("consequence");
+  });
+});
