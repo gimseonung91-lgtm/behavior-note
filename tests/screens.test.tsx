@@ -409,7 +409,7 @@ describe("학생", () => {
     render(<StudentsPage />);
     await click("정보 수정");
     await fill(/^별칭/, "초록");
-    await user.selectOptions(screen.getByLabelText("장애영역"), "asd");
+    await user.selectOptions(screen.getByLabelText("주 장애"), "asd");
     await click("학생 저장");
     expect(await screen.findByRole("heading", { name: "초록" })).toBeTruthy();
     vi.mocked(window.confirm).mockReturnValueOnce(false);
@@ -773,5 +773,52 @@ describe("재검토 반영", () => {
     expect(rationale.value).toContain("추론한 C 후속결과에 기대고 있습니다");
     await user.click(within(screen.getByText("이런 결과로 이어진 게 맞나요?").closest("p")!).getByRole("button", { name: "네, 맞아요" }));
     expect(rationale.value).not.toContain("※ 이 가설은");
+  });
+});
+
+
+describe("주장애와 수반장애", () => {
+  it("주 장애와 수반 장애를 함께 등록하고, 네 겹 지원 계획을 학생 카드에 보여 준다", async () => {
+    await signUp();
+    render(<StudentsPage />);
+    await click("학생 추가");
+    await fill(/^별칭/, "초록이");
+    await user.selectOptions(screen.getByLabelText("주 장애"), "asd");
+    expect(screen.queryByRole("checkbox", { name: "자폐성장애" })).toBeNull(); // 주 장애는 수반 장애로 고를 수 없다
+    for (const name of ["지적장애", "정서·행동장애", "ADHD"]) await user.click(screen.getByRole("checkbox", { name }));
+    await click("학생 저장");
+    expect(await screen.findByText(/자폐성장애 \(함께: 지적장애·정서·행동장애·ADHD\)/)).toBeTruthy();
+    expect((await call("GET", "/api/students")).data.students[0].co_disabilities).toEqual(["id", "ebd", "adhd"]);
+    const plan = screen.getAllByText("장애 특성에 따른 지원 계획")[0].closest("details")!;
+    expect(within(plan).getAllByText(/^3 겹칠 때$/)).toHaveLength(6); // 주 장애가 든 3쌍은 펼치고 나머지 3쌍은 접어 둔다
+    expect(within(plan).getByText("다른 장애끼리 겹칠 때의 지침 3개 더 보기")).toBeTruthy();
+    // 셋 이상이면 '무엇부터'가 맨 위에 온다
+    expect(within(plan).getAllByText(/^(먼저 읽기|1 주 장애)$/).map((el) => el.textContent)).toEqual(["먼저 읽기", "1 주 장애"]);
+    expect(within(plan).getAllByText(/^근거의 한계:/).length).toBeGreaterThan(0);
+  });
+  it("주 장애를 바꾸면 같은 장애는 수반 장애에서 빠진다", async () => {
+    await signUp();
+    render(<StudentsPage />);
+    await click("학생 추가");
+    await fill(/^별칭/, "초록이");
+    await user.click(screen.getByRole("checkbox", { name: "지적장애" }));
+    await user.selectOptions(screen.getByLabelText("주 장애"), "id");
+    await click("학생 저장");
+    await screen.findByRole("heading", { name: "초록이" });
+    expect((await call("GET", "/api/students")).data.students[0]).toMatchObject({ disability: "id", co_disabilities: [] });
+  });
+});
+
+
+describe("장애 조합 재검토 반영", () => {
+  it("기록 편집기의 '먼저 고려' 표시는 기능에 맞는 전략에만 작은 표시로 붙는다", async () => {
+    await signUp();
+    await call("POST", "/api/students", { alias: "초록이", disability: "adhd", co_disabilities: ["ebd"], school_level: "elementary", communication: "verbal" });
+    render(<NewRecordPage />);
+    await click("직접 작성하기");
+    await user.selectOptions(await screen.findByLabelText("추정되는 기능"), "escape");
+    const chips = screen.getAllByText("장애 조합상 먼저 고려");
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.length).toBeLessThanOrEqual(4);
   });
 });

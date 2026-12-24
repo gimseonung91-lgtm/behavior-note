@@ -94,6 +94,13 @@ describe("RLS 와 저장 함수", () => {
     const { rows } = await as(A, (tx) => tx.query("select inferred_fields, need_guidance from record_details where id = $1", [id]));
     expect(rows).toEqual([{ inferred_fields: ["consequence"], need_guidance: { needs: ["fun"], guidance: "게임처럼 시작합니다.", personalized: true } }]);
   });
+  it("수반장애는 정해진 값만, 주장애와 다른 값만 저장한다", async () => {
+    let n = 0;
+    const insert = (co: string) => as(A, (tx) => tx.query("insert into students (alias, disability, school_level, communication, co_disabilities) values ($1, 'asd', 'elementary', 'aac', $2)", [`수반${n++}`, co]));
+    await expect(insert("{id,ebd,adhd}")).resolves.toBeTruthy();
+    await expect(insert("{asd}")).rejects.toThrow();
+    await expect(insert("{deaf}")).rejects.toThrow();
+  });
   it("학생을 지우면 기록·분석도 함께 지워진다", async () => {
     await as(A, (tx) => tx.query("delete from students"));
     expect((await db.query("select 1 from abc_records union all select 1 from analyses")).rows).toHaveLength(0);

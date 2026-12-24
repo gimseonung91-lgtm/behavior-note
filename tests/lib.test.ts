@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_REPLACEMENTS, hasHealthClue, inferenceNote, needsSafetyNotice, refineDraft, replacementsFor, suggestStrategies, withInferenceNote } from "@/lib/analysis";
+import { coreTeaching, DEFAULT_REPLACEMENTS, hasHealthClue, inferenceNote, needsSafetyNotice, refineDraft, replacementsFor, suggestStrategies, withInferenceNote } from "@/lib/analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
 import { flagsOf, generatePassword, signupSchema, toEmail, toLoginId } from "@/lib/accounts";
 import { signupLimit } from "@/lib/server/attempts";
@@ -7,9 +7,10 @@ import { checkSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
 import { DISABILITY_GUIDES, STRATEGIES, strategiesFor } from "@/lib/knowledge/strategies";
+import { COMPLEX_GUIDE, disabilityText, normalizeCo, PAIR_GUIDES, SECONDARY_ADJUSTMENTS, supportPlan } from "@/lib/knowledge/comorbidity";
 import { replacementNote, templateNarrative } from "@/lib/narrative";
 import { checkPrivacy, maskAliases } from "@/lib/privacy";
-import { aiDraftSchema, replacementSchema, type AiDraft } from "@/lib/schemas";
+import { aiDraftSchema, replacementSchema, studentSchema, type AiDraft } from "@/lib/schemas";
 import { answeredCount, HEALTH_FIRST, NEED_ITEMS, NEED_KEYS, NEEDS, needProfile, needSummary, templateNeedGuidance, type NeedKey } from "@/lib/knowledge/needs";
 import { computeStats, isStale, type MonthlyStats, type StatRecord } from "@/lib/stats";
 import { localInputToIso, monthRange, schoolDayBefore, shiftMonth, toKst } from "@/lib/time";
@@ -300,6 +301,75 @@ describe("욕구 관찰(수업코칭)", () => {
   it("예시 학생의 답은 모두 계산할 수 있고 서로 다른 욕구가 가장 높다", () => {
     const tops = SAMPLE_STUDENTS.map((s) => needProfile(s.needs_answers)?.top[0]);
     expect(tops).toEqual(["survival", "love", "fun"]);
+  });
+});
+
+describe("주장애·수반장애 지원 계획", () => {
+  const all = ["asd", "id", "ebd", "adhd"] as const;
+  it("32가지 모든 경우에 계획을 만든다: 쌍은 n(n-1)/2개, 셋 이상이면 복합 원칙", () => {
+    let cases = 0;
+    for (const primary of all) {
+      const others = all.filter((k) => k !== primary);
+      for (let mask = 0; mask < 8; mask++) {
+        const co = others.filter((_, i) => mask & (1 << i));
+        const plan = supportPlan(primary, co);
+        const n = co.length + 1;
+        expect(plan.secondary.map((s) => s.key)).toEqual(co);
+        expect(plan.pairs).toHaveLength((n * (n - 1)) / 2);
+        expect(plan.pairs.every((p) => !!p.guide)).toBe(true);
+        expect(!!plan.complex).toBe(n >= 3);
+        const hasPrimary = plan.pairs.map((p) => p.key.split("+").includes(primary));
+        expect(hasPrimary).toEqual([...hasPrimary].sort((x, y) => Number(y) - Number(x))); // 주장애가 든 쌍이 모두 먼저
+        expect(new Set(plan.prefer).size).toBe(plan.prefer.length);
+        expect(plan.prefer.length).toBeLessThanOrEqual(4);
+        if (!co.length) expect(plan.prefer).toEqual([]);
+        cases++;
+      }
+    }
+    expect(cases).toBe(32);
+  });
+  it("주장애와 수반장애가 바뀌면 같은 조합이라도 1·2단계 지원이 달라진다", () => {
+    const a = supportPlan("asd", ["id"]);
+    const b = supportPlan("id", ["asd"]);
+    expect(a.pairs.map((p) => p.key)).toEqual(b.pairs.map((p) => p.key));
+    expect(a.primaryGuide).toBe(DISABILITY_GUIDES.asd);
+    expect(b.primaryGuide).toBe(DISABILITY_GUIDES.id);
+    expect(a.secondary[0].guide).toBe(SECONDARY_ADJUSTMENTS.id);
+    expect(b.secondary[0].guide).toBe(SECONDARY_ADJUSTMENTS.asd);
+  });
+  it("수반장애 목록에서 주장애·중복·모르는 값을 빼고, 학생 저장 형식도 같은 규칙을 쓴다", () => {
+    expect(normalizeCo("asd", ["adhd", "asd", "id", "adhd", "x"])).toEqual(["id", "adhd"]);
+    expect(studentSchema.parse({ alias: "별", disability: "asd", co_disabilities: ["asd", "id"], school_level: "elementary", communication: "aac" }).co_disabilities).toEqual(["id"]);
+    expect(disabilityText("asd", ["id"])).toBe("자폐성장애 (함께: 지적장애)");
+    expect(disabilityText("asd", [])).toBe("자폐성장애");
+  });
+  it("모든 지침의 전략·출처가 목록에 있고, 기본 추천은 기능에 맞는 것만 조합 순서로 앞에 둔다", () => {
+    for (const g of [...Object.values(PAIR_GUIDES), COMPLEX_GUIDE, ...Object.values(SECONDARY_ADJUSTMENTS)]) {
+      for (const id of g.sources) expect(SOURCES).toHaveProperty(id);
+      for (const id of "prefer" in g ? (g.prefer as string[]) : []) expect(STRATEGIES).toHaveProperty(id);
+      expect(JSON.stringify(g)).not.toMatch(/타임아웃|격리하|신체 구속/);
+    }
+    expect(Object.keys(PAIR_GUIDES)).toHaveLength(6);
+    const prefer = supportPlan("adhd", ["ebd"]).prefer;
+    expect(prefer[0]).toBe("drc");
+    expect(suggestStrategies("escape", [], false, prefer)[0]).toBe("drc");
+    expect(suggestStrategies("sensory", [], false, prefer)).not.toContain("drc");
+  });
+  it("장애 조합이 기능에 맞는 대체행동 교수를 기본 추천에서 밀어내지 못한다", () => {
+    for (const primary of ["asd", "id", "ebd", "adhd"] as const) for (const co of [[], ["id", "ebd", "adhd", "asd"]]) for (const fn of ["attention", "escape", "tangible", "sensory", "physical"] as const) {
+      const prefer = supportPlan(primary, co).prefer;
+      const core = coreTeaching(fn)!;
+      expect(suggestStrategies(fn, [], false, prefer)).toContain(core);
+    }
+    expect(suggestStrategies("escape", [], false, supportPlan("adhd", ["ebd"]).prefer)).toContain("fct");
+  });
+  it("prefer 없이 부르면 예전 기본 추천과 같고, 건강 단서가 있으면 건강 확인이 맨 앞이며 DRA 는 빠진다", () => {
+    expect(suggestStrategies("escape", [], false)).toEqual(["fct", "ncr", "dra", "curriculum"]);
+    expect(suggestStrategies("attention", [], false)).toEqual(["fct", "ncr", "dra", "seating"]);
+    const sick = suggestStrategies("escape", [], true, supportPlan("adhd", ["ebd"]).prefer);
+    expect(sick[0]).toBe("health");
+    expect(sick).not.toContain("dra");
+    expect(sick).toContain("fct");
   });
 });
 

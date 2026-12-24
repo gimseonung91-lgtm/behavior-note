@@ -660,3 +660,42 @@ describe("재검토 반영: 판단 보류에는 욕구 지도를 만들지 않�
     expect(res.data.need_guidance).toBeNull();
   });
 });
+
+describe("주장애와 수반장애", () => {
+  it("수반장애를 저장하고, AI 에 네 겹 지원 계획과 먼저 고려할 전략을 보낸다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", disability: "asd", co_disabilities: ["id", "adhd", "asd"] });
+    expect(data.student.co_disabilities).toEqual(["id", "adhd"]);
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    const prompt = JSON.parse(sent[0]).contents;
+    const text = JSON.stringify(prompt);
+    expect(text).toContain("자폐성장애 (함께: 지적장애·ADHD)");
+    expect(text).toContain("1) 주장애(자폐성장애) 지원");
+    expect(text).toContain("2) 수반장애(지적장애) 조정점");
+    expect(text).toContain("3) 함께 있을 때(자폐성장애 + 지적장애)");
+    expect(text).toContain("3) 함께 있을 때(지적장애 + ADHD)");
+    expect(text).toContain("4) 장애가 셋 이상 함께 있을 때");
+    expect(text).toContain("장애 조합상 먼저 고려할 전략 ID");
+  });
+  it("모르는 장애 값은 막고, 기록 상세에도 수반장애가 함께 읽힌다", async () => {
+    await signUp();
+    expect((await call("POST", "/api/students", { ...profile, alias: "바다", co_disabilities: ["deaf"] })).status).toBe(400);
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", disability: "adhd", co_disabilities: ["ebd"] });
+    const rec = await call("POST", "/api/records", entry(data.student.id));
+    expect((await call("GET", `/api/records/${rec.data.id}`)).data.record.co_disabilities).toEqual(["ebd"]);
+  });
+});
+
+describe("장애 조합 재검토 반영 (API)", () => {
+  it("수정할 때 수반장애를 보내지 않으면 기존 값을 지키고, 주장애가 바뀌면 같은 값만 뺀다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", disability: "asd", co_disabilities: ["id", "adhd"] });
+    const id = data.student.id;
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "asd" })).data.student.co_disabilities).toEqual(["id", "adhd"]);
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "id" })).data.student.co_disabilities).toEqual(["adhd"]);
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "id", co_disabilities: [] })).data.student.co_disabilities).toEqual([]);
+  });
+});
