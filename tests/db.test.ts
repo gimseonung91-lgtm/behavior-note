@@ -82,6 +82,25 @@ describe("RLS 와 저장 함수", () => {
     expect(results.slice(30)).toEqual([false, false]);
     await expect(as(A, (tx) => tx.query("update ai_usage set calls = 0"))).rejects.toThrow(/permission denied/);
   });
+  it("욕구 관찰 답은 15개의 0~3 값만, 추론한 칸은 정해진 이름만 저장한다", async () => {
+    const insert = (answers: string) => as(A, (tx) => tx.query(`insert into students (alias, disability, school_level, communication, needs_answers) values ('욕구${answers.length}', 'asd', 'elementary', 'aac', '${answers}')`));
+    await expect(insert(`{${Array(15).fill(2).join(",")}}`)).resolves.toBeTruthy();
+    await expect(insert("{1,2,3}")).rejects.toThrow();
+    await expect(insert(`{null,null,${Array(13).fill(1).join(",")}}`)).resolves.toBeTruthy(); // 일부만 답한 상태
+    await expect(insert(`{null,${Array(13).fill(1).join(",")},5}`)).rejects.toThrow();
+    await expect(insert(`{${Array(14).fill(1).join(",")},4}`)).rejects.toThrow();
+    await expect(save(A, null, studentA, { ...analysis, inferred_fields: ["frequency"] })).rejects.toThrow();
+    const id = (await save(A, null, studentA, { ...analysis, inferred_fields: ["consequence"], need_guidance: { needs: ["fun"], guidance: "게임처럼 시작합니다.", personalized: true } }))!;
+    const { rows } = await as(A, (tx) => tx.query("select inferred_fields, need_guidance from record_details where id = $1", [id]));
+    expect(rows).toEqual([{ inferred_fields: ["consequence"], need_guidance: { needs: ["fun"], guidance: "게임처럼 시작합니다.", personalized: true } }]);
+  });
+  it("수반장애는 정해진 값만, 주장애와 다른 값만 저장한다", async () => {
+    let n = 0;
+    const insert = (co: string) => as(A, (tx) => tx.query("insert into students (alias, disability, school_level, communication, co_disabilities) values ($1, 'asd', 'elementary', 'aac', $2)", [`수반${n++}`, co]));
+    await expect(insert("{id,ebd,adhd}")).resolves.toBeTruthy();
+    await expect(insert("{asd}")).rejects.toThrow();
+    await expect(insert("{deaf}")).rejects.toThrow();
+  });
   it("학생을 지우면 기록·분석도 함께 지워진다", async () => {
     await as(A, (tx) => tx.query("delete from students"));
     expect((await db.query("select 1 from abc_records union all select 1 from analyses")).rows).toHaveLength(0);

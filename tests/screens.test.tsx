@@ -166,7 +166,7 @@ describe("기록하기", () => {
     await waitFor(async () => expect((await saved()).strategy_recommendations).toEqual([advice[0]]));
     await click("수정");
     await fill(/^A 선행사건/, "친구가 큰 소리로 노래를 부름");
-    expect(screen.getByText(/이전 조언은 저장되지 않습니다/)).toBeTruthy();
+    expect(screen.getByText(/이전 전략 조언은 저장되지 않습니다/)).toBeTruthy();
     await click("확인하고 저장");
     await waitFor(async () => expect((await saved()).strategy_recommendations).toEqual([]));
   });
@@ -409,7 +409,7 @@ describe("학생", () => {
     render(<StudentsPage />);
     await click("정보 수정");
     await fill(/^별칭/, "초록");
-    await user.selectOptions(screen.getByLabelText("장애영역"), "asd");
+    await user.selectOptions(screen.getByLabelText("주 장애"), "asd");
     await click("학생 저장");
     expect(await screen.findByRole("heading", { name: "초록" })).toBeTruthy();
     vi.mocked(window.confirm).mockReturnValueOnce(false);
@@ -602,5 +602,223 @@ describe("메뉴와 공개 화면", () => {
     render(<LibraryPage />);
     expect(screen.getAllByText(/^근거:/).length).toBeGreaterThan(5);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("수업코칭: 추론한 칸과 학생 욕구", () => {
+  it("결과를 적지 않으면 추론한 C 아래에 확인 질문을 띄우고, 확인하거나 고친 칸은 표시를 지운다", async () => {
+    await signUp();
+    await addStudent();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다. 결과는 적지 않음");
+    await click("AI로 ABC 정리하기");
+    const note = (await screen.findByText("이런 결과로 이어진 게 맞나요?")).closest("p")!;
+    expect(note.textContent).toContain("내용이 입력되지 않아 추론했습니다.");
+    expect(screen.getByText("이 장소에서 일어난 게 맞나요?")).toBeTruthy();
+    await user.click(within(note).getByRole("button", { name: "네, 맞아요" }));
+    expect(screen.queryByText("이런 결과로 이어진 게 맞나요?")).toBeNull();
+    await click("확인하고 저장");
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    const id = nav.push.mock.calls[0][0].split("/").pop();
+    expect((await call("GET", `/api/records/${id}`)).data.record.inferred_fields).toEqual(["place"]);
+    cleanup();
+    nav.params = { id };
+    render(<RecordPage />);
+    expect(await screen.findByText("추론·확인 전인 칸이 있습니다.")).toBeTruthy();
+    expect(screen.getByText("이 장소에서 일어난 게 맞나요?")).toBeTruthy();
+  });
+  it("학생을 등록할 때 특징을 묻고, 욕구 문항에 답하면 가장 높은 욕구와 대하는 방법을 학생 정보에 보여 준다", async () => {
+    await signUp();
+    render(<StudentsPage />);
+    await click("학생 추가");
+    await fill(/^별칭/, "초록이");
+    await fill(/^학생의 특징/, "블록 놀이를 좋아함");
+    await click(/욕구 관찰 문항에 답하기/);
+    const always = screen.getAllByLabelText("거의 항상");
+    const never = screen.getAllByLabelText("거의 없음");
+    expect(always).toHaveLength(15);
+    await user.click(always[9]);
+    expect(screen.getByText(/아직 답하지 않은 문항: 1, 2, 3, 4, 5, 6, 7, 8, 9, 11/)).toBeTruthy();
+    for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 14]) await user.click(never[i]);
+    await user.click(always[10]);
+    await user.click(always[11]);
+    expect(screen.getByText("자유의 욕구가 가장 높게 관찰되었습니다.")).toBeTruthy();
+    await click("학생 저장");
+    expect(await screen.findByRole("heading", { name: "초록이" })).toBeTruthy();
+    // 화면용(접기)과 인쇄용(늘 펼침) 두 벌이 있다.
+    const guides = screen.getAllByText("자유의 욕구가 높은 학생은 이렇게 대해 주세요");
+    expect(guides.map((el) => el.tagName)).toEqual(["SUMMARY", "P"]);
+    expect(guides[1].closest("div")!.className).toContain("print:block");
+    expect(screen.getByText(/블록 놀이를 좋아함/)).toBeTruthy();
+    const saved = (await call("GET", "/api/students")).data.students[0];
+    expect(saved.needs_answers).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0]);
+  });
+  it("욕구 프로필이 있는 학생을 분석하면 욕구를 반영한 지도가 나오고 기록에 저장된다", async () => {
+    await signUp();
+    await call("POST", "/api/students", { alias: "초록이", disability: "id", school_level: "middle", communication: "limited", needs_answers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0] });
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다");
+    await click("AI로 ABC 정리하기");
+    const guidance = await screen.findByLabelText<HTMLTextAreaElement>("욕구를 반영한 지도 내용");
+    expect(guidance.value).toContain("자유 욕구");
+    expect(screen.getByText("자유의 욕구")).toBeTruthy();
+    await click("확인하고 저장");
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    const saved = (await call("GET", `/api${nav.push.mock.calls[0][0]}`)).data.record;
+    expect(saved.need_guidance).toMatchObject({ needs: ["freedom"], personalized: true });
+  });
+});
+
+describe("검토 반영: 편집기와 학생 화면", () => {
+  const freedom = [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0];
+  const withProfile = () => call("POST", "/api/students", { alias: "초록이", disability: "id", school_level: "middle", communication: "limited", needs_answers: freedom });
+  it("B 를 추론하면 횟수·강도에도 확인 안내를 붙인다", async () => {
+    await signUp();
+    await addStudent();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 소리를 냈다고 들었다");
+    await click("AI로 ABC 정리하기");
+    expect(await screen.findByText("학생이 이렇게 행동한 게 맞나요?")).toBeTruthy();
+    expect(screen.getAllByText("횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.")).toHaveLength(1);
+    await user.selectOptions(screen.getByLabelText("강도"), "2");
+    expect(screen.queryByText(/추론한 B 행동에 맞춰 정한 값입니다/)).toBeNull();
+    expect(screen.getByText("학생이 이렇게 행동한 게 맞나요?")).toBeTruthy();
+  });
+  it("확인하지 않은 추론만 남아 직접 적은 내용이 부족하면 다시 분석하지 않고 알린다", async () => {
+    await signUp();
+    const id = await addRecord(await addStudent(), { inferred_fields: ["setting_event", "antecedent", "behavior", "consequence"] });
+    nav.params = { id };
+    render(<RecordPage />);
+    await click("수정");
+    await fill(/^처음 적은 글/, "");
+    await click("수정 후 다시 분석하기");
+    expect((await screen.findByRole("alert")).textContent).toContain("직접 적은 내용이 부족합니다");
+  });
+  it("기록을 고치면 손대지 않은 욕구 지도는 저장되지 않는다고 알리고, 교사가 고친 지도는 그대로 저장한다", async () => {
+    await signUp();
+    await withProfile();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다. 받아쓰기가 끝나자 스스로 나왔다.");
+    await click("AI로 ABC 정리하기");
+    await screen.findByLabelText("욕구를 반영한 지도 내용");
+    await fill(/^A 선행사건/, "받아쓰기 시작 직전 교사가 큰 소리로 불렀다");
+    expect(screen.getByText(/다시 분석하지 않으면 이 지도는 저장되지 않습니다/)).toBeTruthy();
+    expect(screen.getByText(/이전 전략 조언과 욕구 반영 지도는 저장되지 않습니다/)).toBeTruthy();
+    await fill("욕구를 반영한 지도 내용", "교사가 직접 고친 지도입니다.");
+    expect(screen.queryByText(/다시 분석하지 않으면 이 지도는 저장되지 않습니다/)).toBeNull();
+    await click("확인하고 저장");
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    const saved = (await call("GET", `/api${nav.push.mock.calls[0][0]}`)).data.record;
+    expect(saved.need_guidance).toMatchObject({ guidance: "교사가 직접 고친 지도입니다.", needs: ["freedom"] });
+  });
+  it("기능을 바꾸면 욕구 지도를 새 기능에 맞춘 기본 안내로 바꾼다", async () => {
+    await signUp();
+    await withProfile();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다. 받아쓰기가 끝나자 스스로 나왔다.");
+    await click("AI로 ABC 정리하기");
+    await screen.findByLabelText("욕구를 반영한 지도 내용");
+    await user.selectOptions(screen.getByLabelText("추정되는 기능"), "attention");
+    expect((screen.getByLabelText("욕구를 반영한 지도 내용") as HTMLTextAreaElement).value).toContain("스스로 고른 활동을 발표하거나 보여 줄 기회");
+    expect(screen.getByText(/기본 안내 · 현재 상황에 맞는지 확인/)).toBeTruthy();
+  });
+  it("저장된 욕구 답을 지우기 전에 확인을 받고, 취소하면 그대로 둔다", async () => {
+    await signUp();
+    await withProfile();
+    render(<StudentsPage />);
+    await click("정보 수정");
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    await click("문항 답 지우기");
+    expect(vi.mocked(window.confirm).mock.calls.at(-1)?.[0]).toContain("기존 욕구 관찰 결과도 지워집니다");
+    expect(screen.getAllByLabelText("거의 항상")).toHaveLength(15);
+    await click("문항 답 지우기");
+    expect(screen.queryAllByLabelText("거의 항상")).toHaveLength(0);
+  });
+});
+
+
+describe("재검토 반영", () => {
+  const freedom = [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0];
+  const analyzeWithProfile = async () => {
+    await call("POST", "/api/students", { alias: "초록이", disability: "id", school_level: "middle", communication: "limited", needs_answers: freedom });
+    await call("POST", "/api/students", { alias: "바다", disability: "id", school_level: "middle", communication: "limited" });
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다. 받아쓰기가 끝나자 스스로 나왔다.");
+    await click("AI로 ABC 정리하기");
+    return screen.findByLabelText<HTMLTextAreaElement>("욕구를 반영한 지도 내용");
+  };
+  it("교사가 고친 지도는 기능을 바꿔도 덮어쓰지 않고 확인을 요청한다", async () => {
+    await signUp();
+    await analyzeWithProfile();
+    await fill("욕구를 반영한 지도 내용", "교사가 고친 지도");
+    await user.selectOptions(screen.getByLabelText("추정되는 기능"), "attention");
+    expect((screen.getByLabelText("욕구를 반영한 지도 내용") as HTMLTextAreaElement).value).toBe("교사가 고친 지도");
+    expect(screen.getByText(/기능이 바뀌었습니다. 직접 고친 지도 문장은 그대로 두었으니/)).toBeTruthy();
+  });
+  it("기록의 학생을 바꾸면 앞 학생의 욕구로 만든 지도를 비운다", async () => {
+    await signUp();
+    await analyzeWithProfile();
+    await fill("욕구를 반영한 지도 내용", "교사가 고친 지도");
+    const studentSelect = screen.getAllByLabelText("학생").find((el) => el.tagName === "SELECT") as HTMLSelectElement;
+    await user.selectOptions(studentSelect, within(studentSelect).getByRole("option", { name: "바다" }));
+    expect(screen.queryByLabelText("욕구를 반영한 지도 내용")).toBeNull();
+  });
+  it("추론한 칸을 모두 확인하면 근거 끝의 추론 꼬리표도 지운다", async () => {
+    await signUp();
+    await addStudent();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다고 기록함");
+    await click("AI로 ABC 정리하기");
+    const rationale = await screen.findByLabelText<HTMLTextAreaElement>("그렇게 본 근거");
+    expect(rationale.value).toContain("추론한 C 후속결과에 기대고 있습니다");
+    await user.click(within(screen.getByText("이런 결과로 이어진 게 맞나요?").closest("p")!).getByRole("button", { name: "네, 맞아요" }));
+    expect(rationale.value).not.toContain("※ 이 가설은");
+  });
+});
+
+
+describe("주장애와 수반장애", () => {
+  it("주 장애와 수반 장애를 함께 등록하고, 네 겹 지원 계획을 학생 카드에 보여 준다", async () => {
+    await signUp();
+    render(<StudentsPage />);
+    await click("학생 추가");
+    await fill(/^별칭/, "초록이");
+    await user.selectOptions(screen.getByLabelText("주 장애"), "asd");
+    expect(screen.queryByRole("checkbox", { name: "자폐성장애" })).toBeNull(); // 주 장애는 수반 장애로 고를 수 없다
+    for (const name of ["지적장애", "정서·행동장애", "ADHD"]) await user.click(screen.getByRole("checkbox", { name }));
+    await click("학생 저장");
+    expect(await screen.findByText(/자폐성장애 \(함께: 지적장애·정서·행동장애·ADHD\)/)).toBeTruthy();
+    expect((await call("GET", "/api/students")).data.students[0].co_disabilities).toEqual(["id", "ebd", "adhd"]);
+    const plan = screen.getAllByText("장애 특성에 따른 지원 계획")[0].closest("details")!;
+    expect(within(plan).getAllByText(/^3 겹칠 때$/)).toHaveLength(6); // 주 장애가 든 3쌍은 펼치고 나머지 3쌍은 접어 둔다
+    expect(within(plan).getByText("다른 장애끼리 겹칠 때의 지침 3개 더 보기")).toBeTruthy();
+    // 셋 이상이면 '무엇부터'가 맨 위에 온다
+    expect(within(plan).getAllByText(/^(먼저 읽기|1 주 장애)$/).map((el) => el.textContent)).toEqual(["먼저 읽기", "1 주 장애"]);
+    expect(within(plan).getAllByText(/^근거의 한계:/).length).toBeGreaterThan(0);
+  });
+  it("주 장애를 바꾸면 같은 장애는 수반 장애에서 빠진다", async () => {
+    await signUp();
+    render(<StudentsPage />);
+    await click("학생 추가");
+    await fill(/^별칭/, "초록이");
+    await user.click(screen.getByRole("checkbox", { name: "지적장애" }));
+    await user.selectOptions(screen.getByLabelText("주 장애"), "id");
+    await click("학생 저장");
+    await screen.findByRole("heading", { name: "초록이" });
+    expect((await call("GET", "/api/students")).data.students[0]).toMatchObject({ disability: "id", co_disabilities: [] });
+  });
+});
+
+
+describe("장애 조합 재검토 반영", () => {
+  it("기록 편집기의 '먼저 고려' 표시는 기능에 맞는 전략에만 작은 표시로 붙는다", async () => {
+    await signUp();
+    await call("POST", "/api/students", { alias: "초록이", disability: "adhd", co_disabilities: ["ebd"], school_level: "elementary", communication: "verbal" });
+    render(<NewRecordPage />);
+    await click("직접 작성하기");
+    await user.selectOptions(await screen.findByLabelText("추정되는 기능"), "escape");
+    const chips = screen.getAllByText("장애 조합상 먼저 고려");
+    expect(chips.length).toBeGreaterThan(0);
+    expect(chips.length).toBeLessThanOrEqual(4);
   });
 });

@@ -78,5 +78,52 @@ export const SOURCES = {
     checked: "초록",
     finding: "ABC 서술 기록 같은 기술평가는 널리 쓰이지만 타당도가 일정하지 않으며, 기능분석이 더 유용하다는 비교 연구가 있다. 이 앱이 결과를 '가설'로만 표시하는 이유다.",
   },
+  beqiraj2022: {
+    citation: "Beqiraj, L., Denne, L. D., Hastings, R. P., & Paris, A. (2022). Positive behavioural support for children and young people with developmental disabilities in special education settings: A systematic review. Journal of Applied Research in Intellectual Disabilities, 35(3), 719–735.",
+    url: "https://doi.org/10.1111/jar.12989",
+    checked: "원문",
+    finding: "특수교육 환경의 지적장애·자폐성장애(절반 이상이 여러 진단을 함께 가짐) 아동·청소년 대상 긍정적 행동지원 연구 30편 가운데 28편에서 문제행동이 줄었다. 대부분 단일대상 연구이고 무작위 통제 연구는 없었다.",
+  },
+  hillman2020: {
+    citation: "Hillman, K., Dix, K., Ahmed, K., Lietz, P., Trevitt, J., O'Grady, E., Uljarević, M., Vivanti, G., & Hedley, D. (2020). Interventions for anxiety in mainstream school-aged children with autism spectrum disorder: A systematic review. Campbell Systematic Reviews, 16(2), e1086.",
+    url: "https://doi.org/10.1002/cl2.1086",
+    checked: "원문",
+    finding: "불안이 함께 있는 자폐성장애 학생 931명(24편)에서 인지행동치료 중심 중재가 불안을 중간 이상 줄였고, 보호자가 참여하거나 일대일로 할 때 효과가 더 컸다. 지적장애가 없는 학생만 대상이었고 대부분 학교 밖 임상 환경이었다.",
+  },
+  deDomenico2025: {
+    citation: "De Domenico, C., Alito, A., Leonardi, G., et al. (2025). Children and adolescents with co-occurring attention-deficit/hyperactivity disorder and autism spectrum disorder: A systematic review of multimodal interventions. Journal of Clinical Medicine, 14(11), 4000.",
+    url: "https://doi.org/10.3390/jcm14114000",
+    checked: "원문",
+    finding: "ADHD와 자폐성장애가 함께 있는 아동 연구 32편 가운데 28편이 약물 연구였고, 비약물 중재는 4편뿐이었다. 자료가 적어 확정적인 결론을 내리기 어렵다고 밝혔다. 학교에서의 중재 근거는 매우 부족하다.",
+  },
+  oregan2022: {
+    citation: "O'Regan, O., Doyle, Y., Murray, M., McCarthy, V. J. C., & Saab, M. M. (2022). Reducing challenging behaviours among children and adolescents with intellectual disabilities in community settings: A systematic review of interventions. International Journal of Developmental Disabilities, 70(1), 20–39.",
+    url: "https://doi.org/10.1080/20473869.2022.2052416",
+    checked: "원문",
+    finding: "지적장애와 문제행동이 있는 아동·청소년 연구 11편을 검토해, 학생 중심 계획으로 개별화한 지원이 핵심이며 수준에 맞춘 인지행동 중재가 분노 조절과 규칙 지키기를 개선했다고 보고했다. 연구 수가 적고 질이 고르지 않아 어떤 중재가 더 낫다고 결론 내리지 못했다.",
+  },
+  fabiano2010: {
+    citation: "Fabiano, G. A., Vujnovic, R. K., Pelham, W. E., et al. (2010). Enhancing the effectiveness of special education programming for children with attention deficit hyperactivity disorder using a daily report card. School Psychology Review, 39(2), 219–239.",
+    url: "https://ies.ed.gov/ncee/wwc/study/71976",
+    checked: "요약 페이지",
+    finding: "특수교육을 받는 ADHD 초등학생 60명의 무작위 통제 연구에서 일일 행동 기록표가 반항·품행 문제 증상과 수업 규칙 위반을 유의하게 줄였다(What Works Clearinghouse 검토). 읽기·수학 성취에는 효과가 없었다.",
+  },
+  ospiTeaming: {
+    citation: "Washington Office of Superintendent of Public Instruction. Teaming for Individual Behavioral Interventions. Positive Behavior Supports for Resilient & Inclusive Schools, Section 4.",
+    url: "https://ospi.k12.wa.us/guides-and-manuals/positive-behavior-supports-resilient-inclusive-schools/section-4-effective-support-students-extensive-behavior-learning-needs/teaming-individual-behavioral-interventions",
+    checked: "원문",
+    finding: "팀이 관찰·측정 가능한 행동 하나를 먼저 고르고, 교직원 편의나 안전·학습을 방해하지 않는 장애 특성은 목표로 삼지 않도록 권한다. 기능평가에 근거한 행동지원 계획을 보호자와 함께 세우고, 약 4~6주 뒤 팀이 다시 검토하게 한다. 연구가 아닌 교육청 실무 지침이다.",
+  },
+  needsCoaching: {
+    citation: "김현섭. 수업성찰·수업관찰·수업코칭·수업나눔 연수 강의안(천안 1~4). 수업디자인연구소.",
+    checked: "원문",
+    finding: "글래서의 다섯 기본 욕구(생존·사랑·힘·자유·즐거움)는 누구나 갖고 강도만 다르며, 같은 욕구가 긍정·부정 방향의 행동으로 나타난다고 설명한다. 욕구별 선호 언어와 칭찬 방식, 교사·학생 욕구의 충돌을 제시하고, 심리 도구는 참고용으로만 쓰라고 권한다. 연수 자료이며 검증된 검사 도구가 아니다.",
+  },
+  erwin2003: {
+    citation: "Erwin, J. C. (2003). Giving students what they need. Educational Leadership, 61(1). ASCD.",
+    url: "https://ascd.org/el/articles/giving-students-what-they-need",
+    checked: "원문",
+    finding: "선택이론의 다섯 욕구별 교실 실천(일관된 일과, 이름 불러 맞이하기와 협동학습, 학생 목소리와 다시 해 볼 기회, 자리·과제 선택, 복습 게임)을 제시한다. 실천 사례를 모은 글이며 효과를 검증한 연구는 아니다.",
+  },
 } satisfies Record<string, Source>;
 export type SourceId = keyof typeof SOURCES;

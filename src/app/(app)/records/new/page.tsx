@@ -6,7 +6,7 @@ import { RecordEditor } from "@/components/record-editor";
 import { Area, ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { api, messageOf, RequestError, useApi } from "@/lib/client";
 import { emptyValue, fromDraft, type EditorValue } from "@/lib/editor";
-import type { AiDraft } from "@/lib/schemas";
+import type { AiDraft, NeedGuidance } from "@/lib/schemas";
 import type { Student } from "@/lib/types";
 import { useSelection, validStudent } from "@/lib/selection";
 
@@ -38,9 +38,9 @@ function NewRecord() {
     setBusy(true);
     setError("");
     try {
-      const { draft } = await api<{ draft: AiDraft }>("/api/analyze", { method: "POST", body: { student_id: student, text, context: { setting_event: settingEvent } } });
+      const { draft, need_guidance } = await api<{ draft: AiDraft; need_guidance: NeedGuidance | null }>("/api/analyze", { method: "POST", body: { student_id: student, text, context: { setting_event: settingEvent } } });
       const initial = emptyValue(student, text);
-      setValue(fromDraft({ ...initial, record: { ...initial.record, setting_event: settingEvent } }, draft));
+      setValue(fromDraft({ ...initial, record: { ...initial.record, setting_event: settingEvent } }, draft, need_guidance));
     } catch (err) {
       setError(messageOf(err));
       // AI 를 쓸 수 없으면 적은 글을 그대로 둔 채 직접 작성으로 넘어간다.
@@ -63,7 +63,7 @@ function NewRecord() {
       <Area label="무슨 일이 있었나요?" rows={6} max={1000} required value={text} onChange={setText} hint="행동 직전의 일, 관찰한 행동, 직후의 반응을 함께 적으면 더 잘 정리됩니다." />
       <button type="button" className="min-h-9 cursor-pointer text-sm text-brand underline" onClick={() => setText(EXAMPLE)}>예시 문장 넣기</button>
       <PrivacyNotice />
-      <p className="text-sm text-muted">‘AI로 ABC 정리하기’를 누르면 적은 글과 배경사건, 학생의 장애영역·학교급·의사소통 방식, 최근 기록의 기능이 구글로 전송됩니다. 무료 서비스라 구글이 내용을 검토하거나 개선에 쓸 수 있습니다. ‘직접 작성하기’는 구글로 보내지 않습니다.</p>
+      <p className="text-sm text-muted">‘AI로 ABC 정리하기’를 누르면 적은 글과 배경사건, 학생의 장애영역·학교급·의사소통 방식, 욕구 관찰 결과와 학생 특징 메모, 최근 기록의 기능이 구글로 전송됩니다. 적지 않은 A·B·C나 장소는 AI가 추론해 채우고, 무엇을 추론했는지 표시합니다. 무료 서비스라 구글이 내용을 검토하거나 개선에 쓸 수 있습니다. ‘직접 작성하기’는 구글로 보내지 않습니다.</p>
       <ErrorBox message={error} />
       <div className="flex flex-wrap gap-2"><button className="btn-primary" disabled={busy}>{busy ? "정리하는 중…" : "AI로 ABC 정리하기"}</button><button type="button" className="btn" disabled={busy} onClick={manualValue}>직접 작성하기</button></div>
       {busy && <p role="status" className="text-muted">AI가 정리하고 있습니다. 길면 50초쯤 걸릴 수 있습니다.</p>}

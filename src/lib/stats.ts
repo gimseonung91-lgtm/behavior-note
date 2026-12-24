@@ -12,6 +12,8 @@ export interface StatRecord extends Partial<Observed> {
   function: FunctionKey;
   strategy_ids: string[];
   replacement_behaviors?: { used?: number | null }[];
+  /** AI 가 추론했고 교사가 아직 확인하지 않은 칸 */
+  inferred_fields?: string[] | null;
 }
 
 /** 대체행동을 썼는지 확인한 기록만 모은 합계. 문제행동도 같은 기록에서만 센다. */
@@ -39,6 +41,8 @@ export interface MonthlyStats {
   prevReplacement: ReplacementTally;
   /** 통증·질병·수면·투약 단서가 있거나 신체적 불편으로 추정한 기록 수 */
   healthRecords: number;
+  /** A·B·C 가운데 AI 가 추론했고 교사가 아직 확인하지 않은 칸이 남은 기록 수 */
+  inferredRecords: number;
 }
 
 const TIME_BANDS: [string, number, number][] = [
@@ -105,6 +109,7 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     byWeek,
     byPlace: desc(places).slice(0, 5).map(([label, count]) => ({ label, count })),
     healthRecords: records.filter((r) => r.function === "physical" || hasHealthClue(r)).length,
+    inferredRecords: records.filter((r) => (r.inferred_fields ?? []).some((k) => k === "antecedent" || k === "behavior" || k === "consequence")).length,
     topStrategies: desc(strategies, (id) => Object.keys(STRATEGIES).indexOf(id)).slice(0, 4).map(([id]) => id),
     replacement: tallyReplacement(records),
     prevReplacement: tallyReplacement(prev),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_REPLACEMENTS, hasHealthClue, needsSafetyNotice, refineDraft, replacementsFor, suggestStrategies } from "@/lib/analysis";
+import { coreTeaching, DEFAULT_REPLACEMENTS, hasHealthClue, inferenceNote, needsSafetyNotice, refineDraft, replacementsFor, suggestStrategies, withInferenceNote } from "@/lib/analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "@/lib/constants";
 import { flagsOf, generatePassword, signupSchema, toEmail, toLoginId } from "@/lib/accounts";
 import { signupLimit } from "@/lib/server/attempts";
@@ -7,9 +7,11 @@ import { checkSupabaseEnv } from "@/lib/env";
 import { SAMPLE_STUDENTS } from "@/lib/sample";
 import { SOURCES } from "@/lib/knowledge/sources";
 import { DISABILITY_GUIDES, STRATEGIES, strategiesFor } from "@/lib/knowledge/strategies";
+import { COMPLEX_GUIDE, disabilityText, normalizeCo, PAIR_GUIDES, SECONDARY_ADJUSTMENTS, supportPlan } from "@/lib/knowledge/comorbidity";
 import { replacementNote, templateNarrative } from "@/lib/narrative";
 import { checkPrivacy, maskAliases } from "@/lib/privacy";
-import { replacementSchema, type AiDraft } from "@/lib/schemas";
+import { aiDraftSchema, replacementSchema, studentSchema, type AiDraft } from "@/lib/schemas";
+import { answeredCount, HEALTH_FIRST, NEED_ITEMS, NEED_KEYS, NEEDS, needProfile, needSummary, templateNeedGuidance, type NeedKey } from "@/lib/knowledge/needs";
 import { computeStats, isStale, type MonthlyStats, type StatRecord } from "@/lib/stats";
 import { localInputToIso, monthRange, schoolDayBefore, shiftMonth, toKst } from "@/lib/time";
 
@@ -117,7 +119,7 @@ describe("월별 통계", () => {
   });
 });
 
-const draft: AiDraft = { setting_event: "", antecedent: "학습지를 줌", behavior: "소리 지름", consequence: "학습지를 치움", place: "", frequency: 1, duration_min: null, intensity: 1, function: "escape", confidence: "high", rationale: "", replacement_behaviors: [{ behavior: "도움 요청", how: "" }], strategy_ids: ["choice", "matched", "made-up"], strategy_guidance: [], needs_check: [] };
+const draft: AiDraft = { setting_event: "", antecedent: "학습지를 줌", behavior: "소리 지름", consequence: "학습지를 치움", place: "", frequency: 1, duration_min: null, intensity: 1, function: "escape", confidence: "high", rationale: "", replacement_behaviors: [{ behavior: "도움 요청", how: "" }], strategy_ids: ["choice", "matched", "made-up"], strategy_guidance: [], needs_check: [], inferred_fields: [], need_guidance: "", evidence: { antecedent: "학습지를 줌", behavior: "소리 지름", consequence: "학습지를 치움" } };
 
 const five = Array<FunctionKey>(5).fill("escape");
 
@@ -174,6 +176,200 @@ describe("AI 초안 보정", () => {
   it("교사가 직접 고른 건강 확인 전략은 안전 단서가 없어도 기능 가설이 보류일 때 유지한다", () => {
     const result = refineDraft({ ...draft, function: "unclear", strategy_ids: ["health"] }, [], "", ["health"]);
     expect(result.strategy_ids).toEqual(["health"]);
+  });
+});
+
+describe("적지 않은 칸의 추론", () => {
+  it("AI 가 추론했다고 밝힌 칸 가운데 값이 있는 칸만 남긴다", () => {
+    const result = refineDraft({ ...draft, place: "교실", inferred_fields: ["consequence", "place", "duration_min", "setting_event"] }, five);
+    expect(result.inferred_fields).toEqual(["consequence", "place"]);
+  });
+  it("교사가 이미 적어 보낸 칸은 추론으로 표시하지 않는다", () => {
+    const result = refineDraft({ ...draft, inferred_fields: ["antecedent", "consequence"] }, five, "", undefined, { provided: { antecedent: "학습지를 줌", consequence: "" } });
+    expect(result.inferred_fields).toEqual(["consequence"]);
+  });
+  it("A·B·C 를 추론해 채웠으면 확신 수준을 낮추고, 장소만 추론했으면 그대로 둔다", () => {
+    expect(refineDraft({ ...draft, inferred_fields: ["consequence"] }, five).confidence).toBe("low");
+    expect(refineDraft({ ...draft, inferred_fields: ["behavior"] }, five).confidence).toBe("low");
+    expect(refineDraft({ ...draft, place: "교실", inferred_fields: ["place"] }, five).confidence).toBe("high");
+  });
+  it("예전 초안처럼 inferred_fields 가 없어도 저장 형식으로 읽힌다", () => {
+    const { inferred_fields, need_guidance, ...old } = draft;
+    void inferred_fields; void need_guidance;
+    expect(aiDraftSchema.parse(old)).toMatchObject({ inferred_fields: [], need_guidance: "" });
+  });
+});
+
+describe("추론 표시를 AI 신고에만 맡기지 않음 (검토 반영)", () => {
+  const src = "학습지를 줌. 소리 지름.";
+  it("AI 가 추론하지 않았다고 해도 근거 구절이 교사 글에 없으면 추론으로 표시한다", () => {
+    const result = refineDraft(draft, five, "", undefined, { source: src });
+    expect(result.inferred_fields).toEqual(["consequence"]);
+    expect(result.confidence).toBe("low");
+    expect(result.rationale).toContain("추론한 C 후속결과에 기대고 있습니다");
+  });
+  it("띄어쓰기·문장부호가 달라도 같은 구절이면 근거로 본다", () => {
+    const result = refineDraft(draft, five, "", undefined, { source: "학습지를줌! 소리 지름, 학습지를 치움." });
+    expect(result.inferred_fields).toEqual([]);
+    expect(result.confidence).toBe("high");
+  });
+  it("교사가 적어 보낸 칸은 근거 구절이 없어도 추론이 아니다", () => {
+    const result = refineDraft({ ...draft, evidence: { antecedent: "", behavior: "", consequence: "" } }, five, "", undefined, { source: "", provided: { antecedent: "a", behavior: "b", consequence: "c" } });
+    expect(result.inferred_fields).toEqual([]);
+  });
+  it("교사 글에 있더라도 짧은 조각이나 칸 내용과 무관한 구절은 근거로 보지 않는다", () => {
+    const src = "학습지를 줌. 소리 지름. 교사가 옆에 있었다.";
+    const short = refineDraft({ ...draft, consequence: "교사가 활동을 중단시켰다", evidence: { ...draft.evidence, consequence: "교사" } }, five, "", undefined, { source: src });
+    expect(short.inferred_fields).toEqual(["consequence"]);
+    const unrelated = refineDraft({ ...draft, consequence: "활동을 중단시켰다", evidence: { ...draft.evidence, consequence: "교사가 옆에 있었다" } }, five, "", undefined, { source: src });
+    expect(unrelated.inferred_fields).toEqual(["consequence"]);
+  });
+  it("추론 꼬리표는 남은 추론 칸에 맞게 다시 쓰고, 모두 확인하면 지운다", () => {
+    const tagged = withInferenceNote("과제 뒤에 나타남.", ["antecedent", "consequence"]);
+    expect(tagged).toContain("A 선행사건·C 후속결과");
+    expect(withInferenceNote(tagged, ["consequence"])).toBe(`과제 뒤에 나타남. ${inferenceNote(["consequence"])}`);
+    expect(withInferenceNote(tagged, [])).toBe("과제 뒤에 나타남.");
+  });
+  it("근거 문장을 두 번 붙이지 않는다", () => {
+    const once = refineDraft({ ...draft, inferred_fields: ["consequence"] }, five);
+    expect(refineDraft(once, five).rationale.match(/※ 이 가설은/g)).toHaveLength(1);
+  });
+});
+
+describe("욕구 관찰 보완 (검토 반영)", () => {
+  const byNeed = (by: Partial<Record<NeedKey, number>>) => NEED_ITEMS.map((item) => by[item.need] ?? 0);
+  it("경계값: 4점부터 보통, 7점부터 높음", () => {
+    const at = (score: number) => needProfile(NEED_ITEMS.map((item, i) => (item.need === "fun" ? [Math.min(3, score), Math.min(3, Math.max(0, score - 3)), Math.max(0, score - 6)][i % 3] : 0)))!;
+    expect([3, 4, 6, 7].map((n) => [at(n).scores.fun, at(n).levels.fun])).toEqual([[3, "low"], [4, "medium"], [6, "medium"], [7, "high"]]);
+  });
+  it("아직 답하지 않은 문항이 있으면 계산하지 않고, 답한 개수만 센다", () => {
+    const partial = byNeed({ love: 2 }).map((a, i) => (i < 3 ? null : a));
+    expect(needProfile(partial)).toBeNull();
+    expect(answeredCount(partial)).toBe(12);
+  });
+  it("세 욕구 이상이 같은 점수로 가장 높으면 하나를 고르지 않고 그렇다고 알린다", () => {
+    const p = needProfile(byNeed({ love: 2, power: 2, fun: 2 }))!;
+    expect(p.top).toEqual([]);
+    expect(needSummary(p)).toContain("여러 욕구가 비슷하게 높게");
+  });
+  it("판단 보류면 기본 지도를 만들지 않고, 건강 단서나 신체적 불편이면 건강 확인을 먼저 쓴다", () => {
+    const p = needProfile(byNeed({ fun: 3 }))!;
+    expect(templateNeedGuidance(p, "unclear")).toBe("");
+    expect(templateNeedGuidance(p, "escape", true).startsWith(HEALTH_FIRST)).toBe(true);
+    expect(templateNeedGuidance(p, "physical").startsWith(HEALTH_FIRST)).toBe(true);
+    expect(templateNeedGuidance(p, "escape")).not.toContain(HEALTH_FIRST);
+  });
+  it("문항은 문제행동이나 거부를 묻지 않는다", () => {
+    for (const item of NEED_ITEMS) expect(item.text).not.toMatch(/맞서|거부|벗어나|장난을 치|고집/);
+  });
+  it("보고서에 확인하지 않은 추론이 남은 기록 수를 밝힌다", () => {
+    const base = { occurred_at: "2026-12-07T01:00:00Z", place: "교실", frequency: 1, intensity: 1, duration_min: null, function: "escape" as const, strategy_ids: [], behavior: "소리" };
+    const s = computeStats([{ ...base, inferred_fields: ["consequence"] }, { ...base, inferred_fields: ["place"] }, base], []);
+    expect(s.inferredRecords).toBe(1);
+    expect(templateNarrative("2026-12", s)).toContain("1건은 교사가 적지 않아 AI가 추론한 A·B·C를 아직 확인하지 않은 기록");
+  });
+});
+
+describe("욕구 관찰(수업코칭)", () => {
+  const answers = (by: Partial<Record<NeedKey, number>>) => NEED_ITEMS.map((item) => by[item.need] ?? 0);
+  it("욕구마다 세 문항을 더해 점수와 수준을 계산하고 가장 높은 욕구를 고른다", () => {
+    const p = needProfile(answers({ freedom: 3, fun: 1, love: 2 }))!;
+    expect(p.scores).toEqual({ survival: 0, love: 6, power: 0, freedom: 9, fun: 3 });
+    expect(p.levels).toMatchObject({ freedom: "high", love: "medium", fun: "low" });
+    expect(p.top).toEqual(["freedom"]);
+  });
+  it("같은 점수면 모두 가장 높은 욕구로 보고, 모두 낮으면 두드러진 욕구가 없다", () => {
+    expect(needProfile(answers({ power: 2, fun: 2 }))!.top).toEqual(["power", "fun"]);
+    expect(needProfile(answers({ love: 1 }))!.top).toEqual([]);
+  });
+  it("문항 수가 맞지 않거나 범위를 벗어난 답은 계산하지 않는다", () => {
+    expect(needProfile(null)).toBeNull();
+    expect(needProfile([1, 2, 3])).toBeNull();
+    expect(needProfile(answers({ love: 4 }))).toBeNull();
+  });
+  it("AI 가 쓰지 못한 지도 문장은 기능에 맞춘 지식 목록 문구로 채운다", () => {
+    const p = needProfile(answers({ freedom: 3 }))!;
+    expect(templateNeedGuidance(p, "escape")).toContain(NEEDS.freedom.byFunction.escape);
+    expect(templateNeedGuidance(p, "physical")).toContain(NEEDS.freedom.approach[0]);
+  });
+  it("욕구 안내는 근거 목록과 연결되고 벌·격리를 권하지 않는다", () => {
+    for (const k of NEED_KEYS) {
+      for (const id of NEEDS[k].sources) expect(SOURCES).toHaveProperty(id);
+      expect(JSON.stringify(NEEDS[k])).not.toMatch(/타임아웃|격리하|벌을/);
+    }
+  });
+  it("예시 학생의 답은 모두 계산할 수 있고 서로 다른 욕구가 가장 높다", () => {
+    const tops = SAMPLE_STUDENTS.map((s) => needProfile(s.needs_answers)?.top[0]);
+    expect(tops).toEqual(["survival", "love", "fun"]);
+  });
+});
+
+describe("주장애·수반장애 지원 계획", () => {
+  const all = ["asd", "id", "ebd", "adhd"] as const;
+  it("32가지 모든 경우에 계획을 만든다: 쌍은 n(n-1)/2개, 셋 이상이면 복합 원칙", () => {
+    let cases = 0;
+    for (const primary of all) {
+      const others = all.filter((k) => k !== primary);
+      for (let mask = 0; mask < 8; mask++) {
+        const co = others.filter((_, i) => mask & (1 << i));
+        const plan = supportPlan(primary, co);
+        const n = co.length + 1;
+        expect(plan.secondary.map((s) => s.key)).toEqual(co);
+        expect(plan.pairs).toHaveLength((n * (n - 1)) / 2);
+        expect(plan.pairs.every((p) => !!p.guide)).toBe(true);
+        expect(!!plan.complex).toBe(n >= 3);
+        const hasPrimary = plan.pairs.map((p) => p.key.split("+").includes(primary));
+        expect(hasPrimary).toEqual([...hasPrimary].sort((x, y) => Number(y) - Number(x))); // 주장애가 든 쌍이 모두 먼저
+        expect(new Set(plan.prefer).size).toBe(plan.prefer.length);
+        expect(plan.prefer.length).toBeLessThanOrEqual(4);
+        if (!co.length) expect(plan.prefer).toEqual([]);
+        cases++;
+      }
+    }
+    expect(cases).toBe(32);
+  });
+  it("주장애와 수반장애가 바뀌면 같은 조합이라도 1·2단계 지원이 달라진다", () => {
+    const a = supportPlan("asd", ["id"]);
+    const b = supportPlan("id", ["asd"]);
+    expect(a.pairs.map((p) => p.key)).toEqual(b.pairs.map((p) => p.key));
+    expect(a.primaryGuide).toBe(DISABILITY_GUIDES.asd);
+    expect(b.primaryGuide).toBe(DISABILITY_GUIDES.id);
+    expect(a.secondary[0].guide).toBe(SECONDARY_ADJUSTMENTS.id);
+    expect(b.secondary[0].guide).toBe(SECONDARY_ADJUSTMENTS.asd);
+  });
+  it("수반장애 목록에서 주장애·중복·모르는 값을 빼고, 학생 저장 형식도 같은 규칙을 쓴다", () => {
+    expect(normalizeCo("asd", ["adhd", "asd", "id", "adhd", "x"])).toEqual(["id", "adhd"]);
+    expect(studentSchema.parse({ alias: "별", disability: "asd", co_disabilities: ["asd", "id"], school_level: "elementary", communication: "aac" }).co_disabilities).toEqual(["id"]);
+    expect(disabilityText("asd", ["id"])).toBe("자폐성장애 (함께: 지적장애)");
+    expect(disabilityText("asd", [])).toBe("자폐성장애");
+  });
+  it("모든 지침의 전략·출처가 목록에 있고, 기본 추천은 기능에 맞는 것만 조합 순서로 앞에 둔다", () => {
+    for (const g of [...Object.values(PAIR_GUIDES), COMPLEX_GUIDE, ...Object.values(SECONDARY_ADJUSTMENTS)]) {
+      for (const id of g.sources) expect(SOURCES).toHaveProperty(id);
+      for (const id of "prefer" in g ? (g.prefer as string[]) : []) expect(STRATEGIES).toHaveProperty(id);
+      expect(JSON.stringify(g)).not.toMatch(/타임아웃|격리하|신체 구속/);
+    }
+    expect(Object.keys(PAIR_GUIDES)).toHaveLength(6);
+    const prefer = supportPlan("adhd", ["ebd"]).prefer;
+    expect(prefer[0]).toBe("drc");
+    expect(suggestStrategies("escape", [], false, prefer)[0]).toBe("drc");
+    expect(suggestStrategies("sensory", [], false, prefer)).not.toContain("drc");
+  });
+  it("장애 조합이 기능에 맞는 대체행동 교수를 기본 추천에서 밀어내지 못한다", () => {
+    for (const primary of ["asd", "id", "ebd", "adhd"] as const) for (const co of [[], ["id", "ebd", "adhd", "asd"]]) for (const fn of ["attention", "escape", "tangible", "sensory", "physical"] as const) {
+      const prefer = supportPlan(primary, co).prefer;
+      const core = coreTeaching(fn)!;
+      expect(suggestStrategies(fn, [], false, prefer)).toContain(core);
+    }
+    expect(suggestStrategies("escape", [], false, supportPlan("adhd", ["ebd"]).prefer)).toContain("fct");
+  });
+  it("prefer 없이 부르면 예전 기본 추천과 같고, 건강 단서가 있으면 건강 확인이 맨 앞이며 DRA 는 빠진다", () => {
+    expect(suggestStrategies("escape", [], false)).toEqual(["fct", "ncr", "dra", "curriculum"]);
+    expect(suggestStrategies("attention", [], false)).toEqual(["fct", "ncr", "dra", "seating"]);
+    const sick = suggestStrategies("escape", [], true, supportPlan("adhd", ["ebd"]).prefer);
+    expect(sick[0]).toBe("health");
+    expect(sick).not.toContain("dra");
+    expect(sick).toContain("fct");
   });
 });
 

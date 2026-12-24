@@ -58,7 +58,18 @@ export const server = createServer(async (req, res) => {
     console.log("[gemini 요청]", JSON.stringify(body.contents));
     const prompt = JSON.stringify(body.contents);
     const setting_event = prompt.includes("전날 잠을 설쳤다") ? "전날 잠을 설쳤다" : prompt.includes("배가 아프다고 함") ? "배가 아프다고 함" : "";
-    const text = JSON.stringify(prompt.includes("현재 기록 맥락") ? { ...DRAFT, setting_event } : NARRATIVE);
+    // 진짜 모델에 지시한 대로, 교사 글에 있는 A·B·C 는 근거 구절을 옮기고 없는 칸은 추론했다고 밝힌다.
+    // 일부러 "C 는 추론하지 않았다"고 거짓으로 답하게 하려면 서술에 "근거 없이 단정"을 넣는다.
+    const PHRASES = {
+      antecedent: ["받아쓰기 시작 안내를 받음", "받아쓰기를 하자", "받아쓰기 도중", "블록을 가져감"],
+      behavior: ["책상 밑으로 들어갔다", "책상 밑으로 들어감", "손으로 밀었다", "공책을 덮었다"],
+      consequence: ["스스로 나왔다", "과제를 잠시 치움", "교사가 다가가 말을 걸었다"],
+    } as const;
+    const evidence = Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.find((x) => prompt.includes(x)) ?? ""]));
+    const lying = prompt.includes("근거 없이 단정");
+    const inferred = [...Object.keys(PHRASES).filter((k) => !evidence[k] && !lying), "place"];
+    const need_guidance = /가장 높은 욕구: (?!두드러진)/.test(prompt) ? "(로컬 가짜 응답) 받아쓰기 시작 전에 과제 순서를 고르게 해 자유 욕구를 긍정 방향으로 채웁니다." : "";
+    const text = JSON.stringify(prompt.includes("현재 기록 맥락") ? { ...DRAFT, setting_event, inferred_fields: inferred, need_guidance, evidence } : NARRATIVE);
     return send(200, { candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }] });
   }
   if (url.pathname === "/auth/v1/token") {

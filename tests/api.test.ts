@@ -125,9 +125,9 @@ describe("AI 정리", () => {
     const sent: string[] = [];
     const real = globalThis.fetch;
     vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
-    const { status, data } = await call("POST", "/api/analyze", { student_id: sid, text: "초록이가 받아쓰기를 하자 책상 밑으로 들어갔다" });
+    const { status, data } = await call("POST", "/api/analyze", { student_id: sid, text: "초록이가 받아쓰기를 하자 책상 밑으로 들어갔다. 받아쓰기가 끝나자 스스로 나왔다." });
     expect(status).toBe(200);
-    expect(data.draft).toMatchObject({ confidence: "medium", strategy_ids: ["fct", "choice"] });
+    expect(data.draft).toMatchObject({ confidence: "medium", strategy_ids: ["fct", "choice"], inferred_fields: ["place"] });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("책상 밑으로");
     expect(sent[0]).not.toContain("초록");
@@ -514,5 +514,188 @@ describe("화면 주소의 관문", () => {
     expect(await visit("/account")).toBe("/login");
     vi.stubEnv("SUPABASE_URL", "");
     expect(await visit("/account")).toBe("/login");
+  });
+});
+
+describe("수업코칭: 학생 욕구와 추론한 칸", () => {
+  const needAnswers = [0, 0, 0, 1, 1, 1, 0, 1, 0, 3, 3, 3, 1, 1, 1]; // 자유 욕구가 가장 높은 가상 학생
+  const capture = () => {
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    return sent;
+  };
+  it("학생 특징과 욕구 관찰 답을 저장하고, 문항 수가 틀리거나 특징에 전화번호가 있으면 막는다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", traits: "블록 놀이를 좋아함", needs_answers: needAnswers });
+    expect(data.student).toMatchObject({ traits: "블록 놀이를 좋아함", needs_answers: needAnswers });
+    expect((await call("POST", "/api/students", { ...profile, alias: "바다", needs_answers: [1, 2] })).status).toBe(400);
+    expect((await call("POST", "/api/students", { ...profile, alias: "바다", traits: "보호자 010-1234-5678" })).status).toBe(422);
+    const cleared = await call("PUT", `/api/students/${data.student.id}`, { ...profile, alias: "초록이", needs_answers: null });
+    expect(cleared.data.student).toMatchObject({ needs_answers: null, traits: "" });
+  });
+  it("욕구 프로필이 있으면 AI 에 보내고 욕구 반영 지도를 돌려주며, 특징의 별칭은 가린다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", traits: "초록이는 선택할 때 잘 참여함", needs_answers: needAnswers });
+    const sent = capture();
+    const res = await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(res.status).toBe(200);
+    expect(sent[0]).toContain("가장 높은 욕구: 자유의 욕구");
+    expect(sent[0]).toContain("선택할 때 잘 참여함");
+    expect(sent[0]).not.toContain("초록");
+    expect(res.data.need_guidance).toMatchObject({ needs: ["freedom"], personalized: true });
+  });
+  it("욕구 프로필이 없으면 욕구 반영 지도를 만들지 않는다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const res = await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(res.data.need_guidance).toBeNull();
+  });
+  it("AI 가 지도 문장을 비워 두면 지식 목록 문구로 채우고 기본 안내로 표시한다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", needs_answers: needAnswers });
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
+      const res = await real(u, init);
+      if (!String(u).includes(":generateContent")) return res;
+      const body = await res.json();
+      const draft = JSON.parse(body.candidates[0].content.parts[0].text);
+      body.candidates[0].content.parts[0].text = JSON.stringify({ ...draft, need_guidance: "" });
+      return Response.json(body);
+    });
+    const res = await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(res.data.need_guidance).toMatchObject({ needs: ["freedom"], personalized: false });
+    expect(res.data.need_guidance.guidance).toContain("고르게");
+  });
+  it("결과를 적지 않으면 추론한 칸을 표시하고 확신 수준을 낮추며, 교사가 적어 보낸 칸은 추론으로 보지 않는다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const first = await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다. 결과는 적지 않음" });
+    expect(first.data.draft).toMatchObject({ inferred_fields: ["consequence", "place"], confidence: "low" });
+    const again = await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다. 결과는 적지 않음", context: { consequence: "교사가 다가가 말을 걸었다", place: "교실" } });
+    expect(again.data.draft.inferred_fields).toEqual([]);
+  });
+  it("확인하지 않은 추론 칸과 욕구 반영 지도를 기록과 함께 저장하고 읽는다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const need_guidance = { needs: ["freedom"], guidance: "과제 순서를 고르게 합니다.", personalized: true };
+    const { data } = await call("POST", "/api/records", entry(sid, {}, { inferred_fields: ["consequence"], need_guidance }));
+    expect((await call("GET", `/api/records/${data.id}`)).data.record).toMatchObject({ inferred_fields: ["consequence"], need_guidance });
+    expect((await call("POST", "/api/records", entry(sid, {}, { inferred_fields: ["frequency"] }))).status).toBe(400);
+    await call("PUT", `/api/records/${data.id}`, entry(sid));
+    expect((await call("GET", `/api/records/${data.id}`)).data.record).toMatchObject({ inferred_fields: [], need_guidance: null });
+  });
+  it("예시 데이터의 학생에도 욕구 관찰 답과 특징이 들어간다", async () => {
+    await signUp();
+    await call("POST", "/api/sample");
+    const students = (await call("GET", "/api/students")).data.students;
+    expect(students.every((s: { needs_answers: number[] | null; traits: string }) => s.needs_answers?.length === 15 && s.traits)).toBe(true);
+  });
+});
+
+describe("검토 반영: 추론 표시, 집계, 특징 메모, 건강 우선", () => {
+  const needAnswers = [0, 0, 0, 1, 1, 1, 0, 1, 0, 3, 3, 3, 1, 1, 1];
+  const capture = () => {
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    return sent;
+  };
+  it("AI 가 C 를 지어내고 추론이 아니라고 답해도, 교사 글에 근거가 없으면 서버가 추론으로 표시한다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    const { data } = await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다. 근거 없이 단정" });
+    expect(data.draft.inferred_fields).toEqual(["consequence", "place"]);
+    expect(data.draft.confidence).toBe("low");
+    expect(data.draft.rationale).toContain("추론한 C 후속결과에 기대고 있습니다");
+  });
+  it("확인하지 않은 A·B·C 추론이 남은 기록의 기능은 '교사가 확인한 기능'으로 세지 않는다", async () => {
+    await signUp();
+    const sid = await addStudent();
+    for (let i = 0; i < 3; i++) await call("POST", "/api/records", entry(sid, {}, { inferred_fields: ["consequence"] }));
+    await call("POST", "/api/records", entry(sid, {}, { inferred_fields: ["place"] }));
+    const sent = capture();
+    await call("POST", "/api/analyze", { student_id: sid, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(sent[0]).toContain("교사가 확인한 최근 기록의 기능(추론이 남은 기록 제외): 회피 1건");
+  });
+  it("저장된 학생 특징 메모도 분석 때 다시 점검해, 이름으로 보이면 확인을 받는다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", traits: "김철수와 친하다", confirmNames: true });
+    const res = await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(res.data.code).toBe("name_suspect");
+    expect((await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다", confirmNames: true })).status).toBe(200);
+  });
+  it("건강 단서가 있으면 욕구 반영 지도가 건강 확인으로 시작한다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", needs_answers: needAnswers });
+    const res = await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다", context: { setting_event: "배가 아프다고 함" } });
+    expect(res.data.need_guidance.guidance.startsWith("통증·수면·투약 같은 건강 상태를 먼저 확인합니다.")).toBe(true);
+  });
+  it("욕구 문항은 일부만 답해도 저장하고, 하나도 답하지 않았으면 비운다. 일부만 답한 학생은 지도에 쓰지 않는다", async () => {
+    await signUp();
+    const partial = needAnswers.map((a, i) => (i < 5 ? null : a));
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", needs_answers: partial });
+    expect(data.student.needs_answers).toEqual(partial);
+    expect((await call("POST", "/api/students", { ...profile, alias: "바다", needs_answers: Array(15).fill(null) })).data.student.needs_answers).toBeNull();
+    expect((await call("POST", "/api/students", { ...profile, alias: "하늘", needs_answers: [...partial.slice(0, 14), 4] })).status).toBe(400);
+    expect((await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" })).data.need_guidance).toBeNull();
+  });
+});
+
+describe("재검토 반영: 판단 보류에는 욕구 지도를 만들지 않음", () => {
+  it("기능이 판단 보류면 AI 가 지도를 써도 돌려주지 않는다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", needs_answers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0] });
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (u: string, init?: RequestInit) => {
+      const res = await real(u, init);
+      if (!String(u).includes(":generateContent")) return res;
+      const body = await res.json();
+      const draft = JSON.parse(body.candidates[0].content.parts[0].text);
+      body.candidates[0].content.parts[0].text = JSON.stringify({ ...draft, function: "unclear", need_guidance: "AI 가 쓴 지도" });
+      return Response.json(body);
+    });
+    const res = await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    expect(res.data.draft.function).toBe("unclear");
+    expect(res.data.need_guidance).toBeNull();
+  });
+});
+
+describe("주장애와 수반장애", () => {
+  it("수반장애를 저장하고, AI 에 네 겹 지원 계획과 먼저 고려할 전략을 보낸다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", disability: "asd", co_disabilities: ["id", "adhd", "asd"] });
+    expect(data.student.co_disabilities).toEqual(["id", "adhd"]);
+    const sent: string[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string, init?: RequestInit) => { if (String(u).includes(":generateContent")) sent.push(String(init?.body)); return real(u, init); });
+    await call("POST", "/api/analyze", { student_id: data.student.id, text: "받아쓰기를 하자 책상 밑으로 들어갔다" });
+    const prompt = JSON.parse(sent[0]).contents;
+    const text = JSON.stringify(prompt);
+    expect(text).toContain("자폐성장애 (함께: 지적장애·ADHD)");
+    expect(text).toContain("1) 주장애(자폐성장애) 지원");
+    expect(text).toContain("2) 수반장애(지적장애) 조정점");
+    expect(text).toContain("3) 함께 있을 때(자폐성장애 + 지적장애)");
+    expect(text).toContain("3) 함께 있을 때(지적장애 + ADHD)");
+    expect(text).toContain("4) 장애가 셋 이상 함께 있을 때");
+    expect(text).toContain("장애 조합상 먼저 고려할 전략 ID");
+  });
+  it("모르는 장애 값은 막고, 기록 상세에도 수반장애가 함께 읽힌다", async () => {
+    await signUp();
+    expect((await call("POST", "/api/students", { ...profile, alias: "바다", co_disabilities: ["deaf"] })).status).toBe(400);
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", disability: "adhd", co_disabilities: ["ebd"] });
+    const rec = await call("POST", "/api/records", entry(data.student.id));
+    expect((await call("GET", `/api/records/${rec.data.id}`)).data.record.co_disabilities).toEqual(["ebd"]);
+  });
+});
+
+describe("장애 조합 재검토 반영 (API)", () => {
+  it("수정할 때 수반장애를 보내지 않으면 기존 값을 지키고, 주장애가 바뀌면 같은 값만 뺀다", async () => {
+    await signUp();
+    const { data } = await call("POST", "/api/students", { ...profile, alias: "초록이", disability: "asd", co_disabilities: ["id", "adhd"] });
+    const id = data.student.id;
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "asd" })).data.student.co_disabilities).toEqual(["id", "adhd"]);
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "id" })).data.student.co_disabilities).toEqual(["adhd"]);
+    expect((await call("PUT", `/api/students/${id}`, { ...profile, alias: "초록", disability: "id", co_disabilities: [] })).data.student.co_disabilities).toEqual([]);
   });
 });

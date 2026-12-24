@@ -5,7 +5,8 @@ import { Suspense, useEffect, useState } from "react";
 import { ErrorBox, Loading, PageTitle, PrivacyNotice, Select } from "@/components/ui";
 import { strategyTitles } from "@/lib/analysis";
 import { api, messageOf, useApi } from "@/lib/client";
-import { DISABILITIES, FUNCTIONS, FUNCTION_KEYS, SCHOOL_LEVELS } from "@/lib/constants";
+import { FUNCTIONS, FUNCTION_KEYS, SCHOOL_LEVELS } from "@/lib/constants";
+import { disabilityText } from "@/lib/knowledge/comorbidity";
 import type { MonthlyStats } from "@/lib/stats";
 import { toKst } from "@/lib/time";
 import { selectedPath, useSelection, validMonth, validStudent } from "@/lib/selection";
@@ -109,7 +110,7 @@ function Report({ student, month }: { student: Student; month: string }) {
     <div className="space-y-5">
       <header className="sheet">
         <h2 className="text-2xl font-bold">{month.slice(0, 4)}년 {Number(month.slice(5))}월 행동 지원 보고서</h2>
-        <p className="mt-1 text-muted">{student.alias} · {DISABILITIES[student.disability]} · {SCHOOL_LEVELS[student.school_level]}</p>
+        <p className="mt-1 text-muted">{student.alias} · {disabilityText(student.disability, student.co_disabilities)} · {SCHOOL_LEVELS[student.school_level]}</p>
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">{tilesOf(s).map(([k, v, h]) => <div key={k}><dt className="text-sm text-muted">{k}</dt><dd className="text-2xl font-bold">{v}</dd><dd className="text-sm text-muted">{h}</dd></div>)}</dl>
       </header>
       {!s.records && <div className="sheet text-center"><p className="font-semibold">이달에 저장된 기록이 없습니다.</p><p className="mt-1 text-muted">{student.alias}의 {month} 발생 기록을 표시합니다. 보고서는 저장일이 아니라 발생 일시의 달로 집계합니다.</p><div className="no-print mt-4 flex justify-center gap-3"><Link className="btn" href={`/records?student=${student.id}&month=`}>전체 기록 보기</Link><Link className="btn-primary" href={`/records/new?student=${student.id}`}>기록하기</Link></div></div>}

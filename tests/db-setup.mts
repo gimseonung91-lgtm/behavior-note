@@ -17,5 +17,7 @@ export async function createDb() {
   `);
   await db.exec(readFileSync(new URL("../supabase/migrations/0001_init.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../supabase/migrations/0002_contextual_strategy_recommendations.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../supabase/migrations/0003_needs_and_inferred_fields.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../supabase/migrations/0004_co_disabilities.sql", import.meta.url), "utf8"));
   return db;
 }
