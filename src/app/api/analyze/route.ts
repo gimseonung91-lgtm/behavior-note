@@ -57,7 +57,9 @@ function needGuidanceOf(profile: NeedProfile | null, draft: AiDraft, healthClue:
   // 기능 판단을 보류했으면 맞출 기능이 없다. 욕구가 기능 설명을 대신하는 것처럼 읽히지 않게 만들지 않는다.
   if (!profile?.top.length || draft.function === "unclear") return null;
   const written = draft.need_guidance.trim();
-  const healthFirst = (healthClue || draft.function === "physical") && !written.startsWith(HEALTH_FIRST);
+  // AI 가 이미 첫 문장에서 건강 확인을 썼으면 같은 뜻의 문장을 또 붙이지 않는다.
+  const firstSentence = written.split(/(?<=[.!?。])\s/)[0] ?? "";
+  const healthFirst = (healthClue || draft.function === "physical") && !/건강/.test(firstSentence);
   const guidance = written ? (healthFirst ? `${HEALTH_FIRST}\n${written}`.slice(0, 1000) : written) : templateNeedGuidance(profile, draft.function, healthClue);
-  return guidance ? { needs: profile.top, guidance, personalized: !!written } : null;
+  return guidance ? { needs: profile.top, guidance, personalized: !!written, edited: false } : null;
 }

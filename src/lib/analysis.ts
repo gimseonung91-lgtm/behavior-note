@@ -118,7 +118,10 @@ export function refineDraft(draft: AiDraft, prior: FunctionKey[], raw_text = "",
   const healthClue = hasHealthClue({ ...draft, raw_text });
   const requested = selectedStrategyIds?.length ? selectedStrategyIds : draft.strategy_ids;
   const allowed = strategiesFor(draft.function) as string[];
-  const selected = [...new Set(requested)].filter((id) => allowed.includes(id) && !(healthClue && id === "dra"));
+  const filtered = [...new Set(requested)].filter((id) => allowed.includes(id) && !(healthClue && id === "dra"));
+  // AI 가 고른 전략에도 기능에 맞는 대체행동 교수(예: FCT)를 남긴다. 교사가 직접 고른 전략은 바꾸지 않는다.
+  const core = coreTeaching(draft.function);
+  const selected = !selectedStrategyIds?.length && filtered.length && core && !filtered.includes(core) ? [...filtered, core] : filtered;
   const strategy_ids = selected.length
     ? [...(healthClue ? ["health"] : []), ...selected.filter((id) => !(healthClue && id === "health"))].slice(0, 10)
     : suggestStrategies(draft.function, draft.strategy_ids, healthClue, opts?.prefer);

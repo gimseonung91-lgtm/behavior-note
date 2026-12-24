@@ -67,6 +67,8 @@ const needGuidanceSchema = z.object({
   needs: z.array(z.enum(NEED_KEYS)).max(5),
   guidance: required(1000, "욕구를 반영한 지도 방법을"),
   personalized: z.boolean().default(false),
+  /** 교사가 지도 문장을 직접 고쳤는지. 예전 기록에는 없다. */
+  edited: z.boolean().default(false),
 });
 export type NeedGuidance = z.infer<typeof needGuidanceSchema>;
 const inferredFields = z.array(z.enum(INFERABLE_KEYS)).max(INFERABLE_KEYS.length);

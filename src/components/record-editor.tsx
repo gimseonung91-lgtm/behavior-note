@@ -90,7 +90,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
       strategy_ids: suggestStrategies(fn, [], healthClue, prefer),
       strategy_recommendations: [],
       replacement_behaviors: replacementsFor(fn, p.replacement_behaviors, initial.analysis.ai_draft?.replacement_behaviors),
-      need_guidance: keepGuide ? p.need_guidance : guide && profile ? { needs: profile.top, guidance: guide, personalized: false } : null,
+      need_guidance: keepGuide ? p.need_guidance : guide && profile ? { needs: profile.top, guidance: guide, personalized: false, edited: false } : null,
     }));
     setAnalysisStale(true);
   };
@@ -183,7 +183,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
     try {
       const strategy_recommendations = adviceStale ? [] : ana.strategy_recommendations.filter((x) => ana.strategy_ids.includes(x.strategy_id));
       // 기록 내용이 바뀌었어도 교사가 직접 고친 지도 문장은 저장한다. 손대지 않은 AI 문장만 버린다.
-      const need_guidance = !ana.need_guidance?.guidance.trim() || (adviceStale && !guideEdited) ? null : ana.need_guidance;
+      const need_guidance = !ana.need_guidance?.guidance.trim() || (adviceStale && !guideEdited) ? null : { ...ana.need_guidance, edited: guideEdited || ana.need_guidance.edited };
       const body = { record: { ...rec, occurred_at: localInputToIso(rec.occurred_at) }, analysis: { ...ana, strategy_recommendations, need_guidance } };
       const res = await api<{ id: string }>(id ? `/api/records/${id}` : "/api/records", { method: id ? "PUT" : "POST", body });
       onSaved(res.id);
@@ -274,7 +274,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
           <h3 id="need-h" className="label">학생의 욕구를 반영한 지도</h3>
           {ana.need_guidance ? (
             <div className="rounded-md bg-brand-soft p-3">
-              <p className="text-sm"><strong>{ana.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {guideEdited ? "교사가 고친 지도" : ana.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p>
+              <p className="text-sm"><strong>{ana.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {guideEdited || ana.need_guidance.edited ? "교사가 고친 지도" : ana.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p>
               {adviceStale && !guideEdited && <p role="status" className="mt-1 text-sm font-semibold">기록 내용이 바뀌었습니다. 다시 분석하지 않으면 이 지도는 저장되지 않습니다. 직접 고친 지도는 그대로 저장됩니다.</p>}
               {guideFnChanged && <p role="status" className="mt-1 text-sm font-semibold">기능이 바뀌었습니다. 직접 고친 지도 문장은 그대로 두었으니 새 기능에 맞는지 확인해 주세요.</p>}
               <textarea aria-label="욕구를 반영한 지도 내용" className="field mt-2" rows={5} maxLength={1000} value={ana.need_guidance.guidance} onChange={(e) => { setGuideEdited(true); a("need_guidance")({ ...ana.need_guidance!, guidance: e.target.value }); }} />

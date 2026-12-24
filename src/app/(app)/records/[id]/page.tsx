@@ -87,7 +87,7 @@ export default function RecordPage() {
           const recommendation = r.strategy_recommendations?.find((x) => x.strategy_id === s);
           return <div key={s}><StrategyItem id={s} />{recommendation && <p className="mt-2 rounded-md bg-brand-soft p-3"><strong>{recommendation.personalized ? "이 상황에서의 적용" : "기본 전략 안내 · 현재 상황에 맞는지 확인"}</strong><br />{recommendation.recommendation}</p>}</div>;
         })}</div></div>}
-        {r.need_guidance && <div><h3 className="font-bold">학생의 욕구를 반영한 지도</h3><div className="mt-2 rounded-md bg-brand-soft p-3"><p className="text-sm"><strong>{r.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {r.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p><p className="mt-1 whitespace-pre-wrap">{r.need_guidance.guidance}</p></div><p className="mt-1 text-sm text-muted">욕구는 교사 관찰로 정리한 참고 관점이며 기능 가설을 대신하지 않습니다.</p></div>}
+        {r.need_guidance && <div><h3 className="font-bold">학생의 욕구를 반영한 지도</h3><div className="mt-2 rounded-md bg-brand-soft p-3"><p className="text-sm"><strong>{r.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {r.need_guidance.edited ? "교사가 고친 지도" : r.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p><p className="mt-1 whitespace-pre-wrap">{r.need_guidance.guidance}</p></div><p className="mt-1 text-sm text-muted">욕구는 교사 관찰로 정리한 참고 관점이며 기능 가설을 대신하지 않습니다.</p></div>}
         {r.needs_check.length > 0 && <div><h3 className="font-bold">더 확인할 점</h3><ul className="mt-1 list-disc pl-5">{r.needs_check.map((q) => <li key={q}>{q}</li>)}</ul></div>}
         {r.teacher_note && <div><h3 className="font-bold">교사 메모</h3><p className="whitespace-pre-wrap">{r.teacher_note}</p></div>}
       </section>

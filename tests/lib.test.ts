@@ -124,7 +124,7 @@ const draft: AiDraft = { setting_event: "", antecedent: "학습지를 줌", beha
 const five = Array<FunctionKey>(5).fill("escape");
 
 describe("AI 초안 보정", () => {
-  it("없는 전략과 기능에 맞지 않는 전략을 뺀다", () => expect(refineDraft(draft, five).strategy_ids).toEqual(["choice"]));
+  it("없는 전략과 기능에 맞지 않는 전략을 빼고, 기능에 맞는 대체행동 교수를 남긴다", () => expect(refineDraft(draft, five).strategy_ids).toEqual(["choice", "fct"]));
   it("유효한 전략이 없으면 기본 전략을 채운다", () => expect(refineDraft({ ...draft, strategy_ids: ["x"] }, five).strategy_ids.length).toBeGreaterThan(0));
   it("기록이 적으면 확신 수준을 낮춘다", () => {
     expect(refineDraft(draft, five).confidence).toBe("high");
@@ -141,7 +141,7 @@ describe("AI 초안 보정", () => {
   it.each(["귀를 만지며 움", "배가 아프다고 함", "약이 바뀜", "전날 잠을 적게 잠", "밤에 거의 못 잤다"])("건강 단서가 있으면 건강 확인을 먼저 추천한다: %s", (setting_event) => {
     expect(hasHealthClue({ behavior: "울음", setting_event })).toBe(true);
     const ids = refineDraft({ ...draft, setting_event, strategy_ids: ["dra", "choice"] }, five).strategy_ids;
-    expect(ids).toEqual(["health", "choice"]);
+    expect(ids).toEqual(["health", "choice", "fct"]);
   });
   it("건강 단서가 없으면 추천을 바꾸지 않는다", () => {
     expect(hasHealthClue({ behavior: "두 손으로 귀를 막음" })).toBe(false);
