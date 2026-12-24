@@ -140,7 +140,7 @@ export const COMPLEX_GUIDE: PairGuide = {
 };
 
 const order = (k: DisabilityKey) => DISABILITY_KEYS.indexOf(k);
-export const pairKey = (a: DisabilityKey, b: DisabilityKey): PairKey => (order(a) <= order(b) ? `${a}+${b}` : `${b}+${a}`);
+const pairKey = (a: DisabilityKey, b: DisabilityKey): PairKey => (order(a) <= order(b) ? `${a}+${b}` : `${b}+${a}`);
 
 /** 수반장애 목록을 정리한다. 주장애와 같은 것, 겹친 것, 모르는 값을 빼고 정해진 순서로 둔다. */
 export function normalizeCo(primary: DisabilityKey, co: readonly string[] | null | undefined): DisabilityKey[] {
@@ -160,7 +160,7 @@ export interface SupportPlan {
    */
   prefer: StrategyId[];
 }
-export const PREFER_MAX = 4;
+const PREFER_MAX = 4;
 
 const PAIR_ORDER = Object.keys(PAIR_GUIDES);
 

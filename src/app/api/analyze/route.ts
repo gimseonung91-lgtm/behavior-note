@@ -1,5 +1,5 @@
-import { hasHealthClue, refineDraft } from "@/lib/analysis";
-import type { FunctionKey, InferableKey } from "@/lib/constants";
+import { hasHealthClue, hasUnconfirmedAbc, refineDraft } from "@/lib/analysis";
+import type { FunctionKey } from "@/lib/constants";
 import { maskAliases } from "@/lib/privacy";
 import { aiDraftSchema, analyzeSchema, type AiDraft, type NeedGuidance } from "@/lib/schemas";
 import { supportPlan } from "@/lib/knowledge/comorbidity";
@@ -13,8 +13,6 @@ import type { Student } from "@/lib/types";
 
 export const maxDuration = 60;
 
-/** 교사가 아직 확인하지 않은 A·B·C 추론이 남은 기록. 그 기능은 '교사가 확인한 기능'으로 세지 않는다. */
-const unconfirmed = (inferred: InferableKey[] | null | undefined) => (inferred ?? []).some((k) => k === "antecedent" || k === "behavior" || k === "consequence");
 
 /** 자연어 서술 → ABC 초안 + 기능 가설. 저장하지 않고 초안만 돌려준다. */
 export const POST = route(async (req) => {
@@ -34,7 +32,7 @@ export const POST = route(async (req) => {
 
   const { data: prior, error: priorError } = await supabase.from("record_details").select("function, inferred_fields").eq("student_id", student_id).order("occurred_at", { ascending: false }).limit(10);
   dbCheck(priorError);
-  const functions = (prior ?? []).filter((p) => !unconfirmed(p.inferred_fields)).map((p) => p.function as FunctionKey);
+  const functions = (prior ?? []).filter((p) => !hasUnconfirmedAbc(p.inferred_fields)).map((p) => p.function as FunctionKey);
 
   const others = all.filter((s) => s !== student).map((s) => s.alias);
   const mask = (value: string) => maskAliases(value, student.alias, others);

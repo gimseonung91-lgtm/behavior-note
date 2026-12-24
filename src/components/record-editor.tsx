@@ -7,11 +7,16 @@ import { api, messageOf } from "@/lib/client";
 import { CONFIDENCES, FUNCTIONS, INFERABLE, INFERRED_NOTE, INTENSITIES, type FunctionKey, type InferableKey } from "@/lib/constants";
 import type { EditorValue } from "@/lib/editor";
 import { supportPlan } from "@/lib/knowledge/comorbidity";
-import { NEEDS, needProfile, templateNeedGuidance } from "@/lib/knowledge/needs";
+import { NEEDS, needGuidanceLabel, needProfile, templateNeedGuidance } from "@/lib/knowledge/needs";
 import { strategiesFor } from "@/lib/knowledge/strategies";
 import { localInputToIso } from "@/lib/time";
 import type { AiDraft, NeedGuidance } from "@/lib/schemas";
 import type { Student } from "@/lib/types";
+
+/** B 를 추론했을 때 그에 맞춰 정한 횟수·강도에 붙는 확인 요청 */
+export const GuessedCountsNote = () => (
+  <p role="status" className="mt-1 rounded-md border border-dashed border-line bg-brand-soft px-3 py-2 text-sm">횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.</p>
+);
 
 /** AI 가 추론해 채운 칸 아래에 붙는 확인 요청 */
 export function InferredNote({ field, onConfirm }: { field: InferableKey; onConfirm?: () => void }) {
@@ -66,7 +71,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   const prefer = student ? supportPlan(student.disability, student.co_disabilities).prefer as string[] : [];
   const hasProfile = !!profile?.top.length;
   /** B 를 추론했으면 그에 맞춰 정한 횟수·강도도 확인을 받는다. 교사가 둘 중 하나를 고치면 거둔다. */
-  const fromGuessedB = ana.inferred_fields.includes("behavior") && !countsChecked && <p role="status" className="rounded-md border border-dashed border-line bg-brand-soft px-3 py-2 text-sm">횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.</p>;
+  const fromGuessedB = ana.inferred_fields.includes("behavior") && !countsChecked && <GuessedCountsNote />;
 
   const healthClue = hasHealthClue(rec);
   const written = (x: Ana["replacement_behaviors"][number]) => isTeacherWritten(x, initial.analysis.ai_draft?.replacement_behaviors);
@@ -275,7 +280,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
           <h3 id="need-h" className="label">학생의 욕구를 반영한 지도</h3>
           {ana.need_guidance ? (
             <div className="rounded-md bg-brand-soft p-3">
-              <p className="text-sm"><strong>{ana.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {guideEdited || ana.need_guidance.edited ? "교사가 고친 지도" : ana.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p>
+              <p className="text-sm"><strong>{ana.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {needGuidanceLabel(ana.need_guidance, guideEdited)}</p>
               {adviceStale && !guideEdited && <p role="status" className="mt-1 text-sm font-semibold">기록 내용이 바뀌었습니다. 다시 분석하지 않으면 이 지도는 저장되지 않습니다. 직접 고친 지도는 그대로 저장됩니다.</p>}
               {guideFnChanged && <p role="status" className="mt-1 text-sm font-semibold">기능이 바뀌었습니다. 직접 고친 지도 문장은 그대로 두었으니 새 기능에 맞는지 확인해 주세요.</p>}
               <textarea aria-label="욕구를 반영한 지도 내용" className="field mt-2" rows={5} maxLength={1000} value={ana.need_guidance.guidance} onChange={(e) => { setGuideEdited(true); a("need_guidance")({ ...ana.need_guidance!, guidance: e.target.value }); }} />

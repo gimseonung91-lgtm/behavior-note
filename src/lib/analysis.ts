@@ -51,6 +51,8 @@ export function suggestStrategies(fn: FunctionKey, picked: string[], healthClue:
 
 const filled = (draft: AiDraft, k: InferableKey) => (k === "duration_min" ? draft.duration_min != null : !!draft[k].trim());
 const ABC = ["antecedent", "behavior", "consequence"] as const;
+/** 교사가 아직 확인하지 않은 A·B·C 추론이 남은 기록인지. 이런 기록의 기능은 '교사가 확인한 기능'으로 세지 않는다. */
+export const hasUnconfirmedAbc = (inferred: readonly string[] | null | undefined) => (inferred ?? []).some((k) => (ABC as readonly string[]).includes(k));
 /** 띄어쓰기·문장부호를 빼고 비교한다. AI 가 구절을 옮길 때 생기는 작은 차이를 넘긴다. */
 const plain = (s: string) => s.replace(/[\s.,!?·…'"“”‘’()[\]~\-:;]/g, "");
 

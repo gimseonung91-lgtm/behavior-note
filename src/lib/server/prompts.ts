@@ -74,7 +74,7 @@ export function needsPrompt(profile: NeedProfile | null, traits: string): string
 }
 
 /** 주장애·수반장애의 네 겹 지원 계획을 프롬프트 글로 바꾼다. */
-export function planPrompt(plan: SupportPlan): string {
+function planPrompt(plan: SupportPlan): string {
   const lines = [`장애별 지원 계획 1) 주장애(${DISABILITIES[plan.primary]}) 지원: ${plan.primaryGuide.summary} ${plan.primaryGuide.tips.join(" ")}`];
   for (const s of plan.secondary) lines.push(`2) 수반장애(${DISABILITIES[s.key]}) 조정점: ${s.guide.summary} ${s.guide.tips.join(" ")}`);
   for (const p of plan.pairs) lines.push(`3) 함께 있을 때(${pairTitle(p.a, p.b)}): ${p.guide.summary} ${p.guide.tips.join(" ")}`);

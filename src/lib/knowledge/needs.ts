@@ -159,7 +159,7 @@ export const NEED_ITEMS: { need: NeedKey; text: string }[] = [
 ];
 export const NEED_ITEMS_HINT = "말 대신 몸짓·표정·그림카드로 보이는 반응도 포함해 답해 주세요. 문항과 점수 기준은 연수 내용을 바탕으로 이 앱이 만든 것이며 검사 도구가 아닙니다.";
 /** 가장 높은 욕구로 보여 주는 최대 개수. 더 많이 동점이면 두드러진 욕구가 없는 것으로 본다. */
-export const NEED_TOP_MAX = 2;
+const NEED_TOP_MAX = 2;
 export const NEED_ANSWERS = { 0: "거의 없음", 1: "가끔", 2: "자주", 3: "거의 항상" } as const;
 export const NEED_ITEM_COUNT = NEED_ITEMS.length;
 /** 욕구 하나의 최고점(문항 3개 × 3점) */
@@ -201,6 +201,12 @@ export function needSummary(profile: NeedProfile): string {
   return best >= 4
     ? "여러 욕구가 비슷하게 높게 관찰되어 가장 높은 욕구를 정하지 않았습니다. 관찰이 더 쌓이면 문항에 다시 답해 보세요."
     : "두드러지게 높은 욕구가 없습니다. 관찰이 더 쌓이면 문항에 다시 답해 보세요.";
+}
+
+/** 욕구 반영 지도가 어디서 왔는지 알리는 말. 편집 화면과 기록 상세가 같은 말을 쓴다. */
+export function needGuidanceLabel(g: { personalized: boolean; edited?: boolean }, editedNow = false): string {
+  if (editedNow || g.edited) return "교사가 고친 지도";
+  return g.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인";
 }
 
 export const HEALTH_FIRST = "통증·수면·투약 같은 건강 상태를 먼저 확인합니다. 건강 문제를 확인하기 전에는 행동을 무시하지 않습니다.";
