@@ -1,4 +1,4 @@
-import { hasHealthClue, type Observed } from "./analysis";
+import { hasHealthClue, hasUnconfirmedAbc, type Observed } from "./analysis";
 import { FUNCTION_KEYS, type FunctionKey } from "./constants";
 import { STRATEGIES } from "./knowledge/strategies";
 import { toKst } from "./time";
@@ -109,7 +109,7 @@ export function computeStats(records: StatRecord[], prev: Pick<StatRecord, "freq
     byWeek,
     byPlace: desc(places).slice(0, 5).map(([label, count]) => ({ label, count })),
     healthRecords: records.filter((r) => r.function === "physical" || hasHealthClue(r)).length,
-    inferredRecords: records.filter((r) => (r.inferred_fields ?? []).some((k) => k === "antecedent" || k === "behavior" || k === "consequence")).length,
+    inferredRecords: records.filter((r) => hasUnconfirmedAbc(r.inferred_fields)).length,
     topStrategies: desc(strategies, (id) => Object.keys(STRATEGIES).indexOf(id)).slice(0, 4).map(([id]) => id),
     replacement: tallyReplacement(records),
     prevReplacement: tallyReplacement(prev),

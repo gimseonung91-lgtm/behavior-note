@@ -7,11 +7,16 @@ import { api, messageOf } from "@/lib/client";
 import { CONFIDENCES, FUNCTIONS, INFERABLE, INFERRED_NOTE, INTENSITIES, type FunctionKey, type InferableKey } from "@/lib/constants";
 import type { EditorValue } from "@/lib/editor";
 import { supportPlan } from "@/lib/knowledge/comorbidity";
-import { NEEDS, needProfile, templateNeedGuidance } from "@/lib/knowledge/needs";
+import { NEEDS, needGuidanceLabel, needProfile, templateNeedGuidance } from "@/lib/knowledge/needs";
 import { strategiesFor } from "@/lib/knowledge/strategies";
 import { localInputToIso } from "@/lib/time";
 import type { AiDraft, NeedGuidance } from "@/lib/schemas";
 import type { Student } from "@/lib/types";
+
+/** B 를 추론했을 때 그에 맞춰 정한 횟수·강도에 붙는 확인 요청 */
+export const GuessedCountsNote = () => (
+  <p role="status" className="mt-1 rounded-md border border-dashed border-line bg-brand-soft px-3 py-2 text-sm">횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.</p>
+);
 
 /** AI 가 추론해 채운 칸 아래에 붙는 확인 요청 */
 export function InferredNote({ field, onConfirm }: { field: InferableKey; onConfirm?: () => void }) {
@@ -37,7 +42,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   const [kept, setKept] = useState(false); // 기능을 바꿀 때 교사가 적은 대체행동을 남겼는지
   const [analysisStale, setAnalysisStale] = useState(false);
   const [adviceStale, setAdviceStale] = useState(false);
-  const [guideEdited, setGuideEdited] = useState(false); // 교사가 욕구 반영 지도 문장을 직접 고쳤는지
+  const [guideEdited, setGuideEdited] = useState(!!initial.analysis.need_guidance?.edited); // 교사가 욕구 반영 지도 문장을 직접 고쳤는지(저장된 기록이면 그 값부터)
   const [guideFnChanged, setGuideFnChanged] = useState(false); // 교사가 고친 지도를 남긴 채 기능을 바꿨는지
   const [countsChecked, setCountsChecked] = useState(false); // B 추론에 딸린 횟수·강도를 교사가 직접 고쳤는지
   const [busy, setBusy] = useState(false);
@@ -66,7 +71,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
   const prefer = student ? supportPlan(student.disability, student.co_disabilities).prefer as string[] : [];
   const hasProfile = !!profile?.top.length;
   /** B 를 추론했으면 그에 맞춰 정한 횟수·강도도 확인을 받는다. 교사가 둘 중 하나를 고치면 거둔다. */
-  const fromGuessedB = ana.inferred_fields.includes("behavior") && !countsChecked && <p role="status" className="rounded-md border border-dashed border-line bg-brand-soft px-3 py-2 text-sm">횟수와 강도는 추론한 B 행동에 맞춰 정한 값입니다. 실제와 맞는지 확인해 주세요.</p>;
+  const fromGuessedB = ana.inferred_fields.includes("behavior") && !countsChecked && <GuessedCountsNote />;
 
   const healthClue = hasHealthClue(rec);
   const written = (x: Ana["replacement_behaviors"][number]) => isTeacherWritten(x, initial.analysis.ai_draft?.replacement_behaviors);
@@ -78,8 +83,9 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
    */
   const changeFunction = (fn: FunctionKey) => {
     setKept(ana.replacement_behaviors.some(written));
-    const keepGuide = guideEdited && !!ana.need_guidance;
-    const guide = profile && ana.need_guidance && !keepGuide ? templateNeedGuidance(profile, fn, healthClue) : "";
+    // 판단 보류에는 욕구 지도를 두지 않는다. 그 밖에는 교사가 고친 문장을 지키고, 없으면 새 기능에 맞춘 기본 안내를 만든다.
+    const keepGuide = fn !== "unclear" && guideEdited && !!ana.need_guidance;
+    const guide = profile?.top.length && !keepGuide ? templateNeedGuidance(profile, fn, healthClue) : "";
     setGuideFnChanged(keepGuide);
     if (!keepGuide) setGuideEdited(false);
     setAna((p) => ({
@@ -90,7 +96,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
       strategy_ids: suggestStrategies(fn, [], healthClue, prefer),
       strategy_recommendations: [],
       replacement_behaviors: replacementsFor(fn, p.replacement_behaviors, initial.analysis.ai_draft?.replacement_behaviors),
-      need_guidance: keepGuide ? p.need_guidance : guide && profile ? { needs: profile.top, guidance: guide, personalized: false } : null,
+      need_guidance: keepGuide ? p.need_guidance : guide && profile ? { needs: profile.top, guidance: guide, personalized: false, edited: false } : null,
     }));
     setAnalysisStale(true);
   };
@@ -123,9 +129,9 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
             behavior: sent("behavior", rec.behavior, ""),
             consequence: sent("consequence", rec.consequence, ""),
             place: sent("place", rec.place, ""),
-            frequency: rec.frequency,
+            // B 를 추론해 확인하지 않았으면 그에 맞춰 정한 횟수·강도도 교사 값이 아니므로 보내지 않는다.
+            ...(unsure("behavior") && !countsChecked ? {} : { frequency: rec.frequency, intensity: rec.intensity }),
             duration_min: sent("duration_min", rec.duration_min, null),
-            intensity: rec.intensity,
             strategy_ids: ana.strategy_ids,
           },
         },
@@ -183,7 +189,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
     try {
       const strategy_recommendations = adviceStale ? [] : ana.strategy_recommendations.filter((x) => ana.strategy_ids.includes(x.strategy_id));
       // 기록 내용이 바뀌었어도 교사가 직접 고친 지도 문장은 저장한다. 손대지 않은 AI 문장만 버린다.
-      const need_guidance = !ana.need_guidance?.guidance.trim() || (adviceStale && !guideEdited) ? null : ana.need_guidance;
+      const need_guidance = !ana.need_guidance?.guidance.trim() || (adviceStale && !guideEdited) ? null : { ...ana.need_guidance, edited: guideEdited || ana.need_guidance.edited };
       const body = { record: { ...rec, occurred_at: localInputToIso(rec.occurred_at) }, analysis: { ...ana, strategy_recommendations, need_guidance } };
       const res = await api<{ id: string }>(id ? `/api/records/${id}` : "/api/records", { method: id ? "PUT" : "POST", body });
       onSaved(res.id);
@@ -274,7 +280,7 @@ export function RecordEditor({ initial, students, id, onSaved, onCancel }: { ini
           <h3 id="need-h" className="label">학생의 욕구를 반영한 지도</h3>
           {ana.need_guidance ? (
             <div className="rounded-md bg-brand-soft p-3">
-              <p className="text-sm"><strong>{ana.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {guideEdited ? "교사가 고친 지도" : ana.need_guidance.personalized ? "이 상황에 맞춘 지도" : "기본 안내 · 현재 상황에 맞는지 확인"}</p>
+              <p className="text-sm"><strong>{ana.need_guidance.needs.map((k) => NEEDS[k].label).join("·")}</strong> · {needGuidanceLabel(ana.need_guidance, guideEdited)}</p>
               {adviceStale && !guideEdited && <p role="status" className="mt-1 text-sm font-semibold">기록 내용이 바뀌었습니다. 다시 분석하지 않으면 이 지도는 저장되지 않습니다. 직접 고친 지도는 그대로 저장됩니다.</p>}
               {guideFnChanged && <p role="status" className="mt-1 text-sm font-semibold">기능이 바뀌었습니다. 직접 고친 지도 문장은 그대로 두었으니 새 기능에 맞는지 확인해 주세요.</p>}
               <textarea aria-label="욕구를 반영한 지도 내용" className="field mt-2" rows={5} maxLength={1000} value={ana.need_guidance.guidance} onChange={(e) => { setGuideEdited(true); a("need_guidance")({ ...ana.need_guidance!, guidance: e.target.value }); }} />

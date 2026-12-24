@@ -1,5 +1,5 @@
-import { hasHealthClue, refineDraft } from "@/lib/analysis";
-import type { FunctionKey, InferableKey } from "@/lib/constants";
+import { hasHealthClue, hasUnconfirmedAbc, refineDraft } from "@/lib/analysis";
+import type { FunctionKey } from "@/lib/constants";
 import { maskAliases } from "@/lib/privacy";
 import { aiDraftSchema, analyzeSchema, type AiDraft, type NeedGuidance } from "@/lib/schemas";
 import { supportPlan } from "@/lib/knowledge/comorbidity";
@@ -13,8 +13,6 @@ import type { Student } from "@/lib/types";
 
 export const maxDuration = 60;
 
-/** 교사가 아직 확인하지 않은 A·B·C 추론이 남은 기록. 그 기능은 '교사가 확인한 기능'으로 세지 않는다. */
-const unconfirmed = (inferred: InferableKey[] | null | undefined) => (inferred ?? []).some((k) => k === "antecedent" || k === "behavior" || k === "consequence");
 
 /** 자연어 서술 → ABC 초안 + 기능 가설. 저장하지 않고 초안만 돌려준다. */
 export const POST = route(async (req) => {
@@ -29,11 +27,12 @@ export const POST = route(async (req) => {
   const student = all.find((s) => s.id === student_id);
   if (!student) throw new ApiError(404, "학생을 찾을 수 없습니다.");
   // 학생 특징 메모도 분석 때마다 구글로 가므로, 저장할 때와 같이 다시 점검한다.
-  guardPrivacy(confirmNames, student.traits ?? "");
+  // 이름 의심 낱말은 학생을 저장할 때 이미 확인받았으므로, 여기서는 전화번호 같은 확실한 식별정보만 막는다.
+  guardPrivacy(true, student.traits ?? "");
 
   const { data: prior, error: priorError } = await supabase.from("record_details").select("function, inferred_fields").eq("student_id", student_id).order("occurred_at", { ascending: false }).limit(10);
   dbCheck(priorError);
-  const functions = (prior ?? []).filter((p) => !unconfirmed(p.inferred_fields)).map((p) => p.function as FunctionKey);
+  const functions = (prior ?? []).filter((p) => !hasUnconfirmedAbc(p.inferred_fields)).map((p) => p.function as FunctionKey);
 
   const others = all.filter((s) => s !== student).map((s) => s.alias);
   const mask = (value: string) => maskAliases(value, student.alias, others);
@@ -57,7 +56,9 @@ function needGuidanceOf(profile: NeedProfile | null, draft: AiDraft, healthClue:
   // 기능 판단을 보류했으면 맞출 기능이 없다. 욕구가 기능 설명을 대신하는 것처럼 읽히지 않게 만들지 않는다.
   if (!profile?.top.length || draft.function === "unclear") return null;
   const written = draft.need_guidance.trim();
-  const healthFirst = (healthClue || draft.function === "physical") && !written.startsWith(HEALTH_FIRST);
+  // AI 가 이미 첫 문장에서 건강 확인을 썼으면 같은 뜻의 문장을 또 붙이지 않는다.
+  const firstSentence = written.split(/(?<=[.!?。])\s/)[0] ?? "";
+  const healthFirst = (healthClue || draft.function === "physical") && !/건강/.test(firstSentence);
   const guidance = written ? (healthFirst ? `${HEALTH_FIRST}\n${written}`.slice(0, 1000) : written) : templateNeedGuidance(profile, draft.function, healthClue);
-  return guidance ? { needs: profile.top, guidance, personalized: !!written } : null;
+  return guidance ? { needs: profile.top, guidance, personalized: !!written, edited: false } : null;
 }

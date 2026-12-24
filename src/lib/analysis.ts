@@ -51,6 +51,8 @@ export function suggestStrategies(fn: FunctionKey, picked: string[], healthClue:
 
 const filled = (draft: AiDraft, k: InferableKey) => (k === "duration_min" ? draft.duration_min != null : !!draft[k].trim());
 const ABC = ["antecedent", "behavior", "consequence"] as const;
+/** 교사가 아직 확인하지 않은 A·B·C 추론이 남은 기록인지. 이런 기록의 기능은 '교사가 확인한 기능'으로 세지 않는다. */
+export const hasUnconfirmedAbc = (inferred: readonly string[] | null | undefined) => (inferred ?? []).some((k) => (ABC as readonly string[]).includes(k));
 /** 띄어쓰기·문장부호를 빼고 비교한다. AI 가 구절을 옮길 때 생기는 작은 차이를 넘긴다. */
 const plain = (s: string) => s.replace(/[\s.,!?·…'"“”‘’()[\]~\-:;]/g, "");
 
@@ -75,6 +77,9 @@ export function inferredFields(draft: AiDraft, opts: InferOptions = {}): Inferab
   // 근거 구절은 교사 글에 그대로 있어야 하고, 너무 짧은 조각("교사")이 아니어야 하며, 채운 칸의 내용과 겹쳐야 한다.
   const unquoted = (k: InferableKey) => {
     if (source == null || !(ABC as readonly string[]).includes(k)) return false;
+    const value = plain(draft[k as (typeof ABC)[number]]);
+    // 칸 내용이 교사 글에 그대로 있으면(예: '울었다') 짧아도 교사가 쓴 것이다.
+    if (value.length >= 2 && source.includes(value)) return false;
     const quote = plain(draft.evidence?.[k as (typeof ABC)[number]] ?? "");
     return quote.length < MIN_QUOTE || !source.includes(quote) || sharedPairs(quote, plain(draft[k as (typeof ABC)[number]])) < 2;
   };
@@ -118,7 +123,10 @@ export function refineDraft(draft: AiDraft, prior: FunctionKey[], raw_text = "",
   const healthClue = hasHealthClue({ ...draft, raw_text });
   const requested = selectedStrategyIds?.length ? selectedStrategyIds : draft.strategy_ids;
   const allowed = strategiesFor(draft.function) as string[];
-  const selected = [...new Set(requested)].filter((id) => allowed.includes(id) && !(healthClue && id === "dra"));
+  const filtered = [...new Set(requested)].filter((id) => allowed.includes(id) && !(healthClue && id === "dra"));
+  // AI 가 고른 전략에도 기능에 맞는 대체행동 교수(예: FCT)를 남긴다. 교사가 직접 고른 전략은 바꾸지 않는다.
+  const core = coreTeaching(draft.function);
+  const selected = !selectedStrategyIds?.length && filtered.length && core && !filtered.includes(core) ? [...filtered, core] : filtered;
   const strategy_ids = selected.length
     ? [...(healthClue ? ["health"] : []), ...selected.filter((id) => !(healthClue && id === "health"))].slice(0, 10)
     : suggestStrategies(draft.function, draft.strategy_ids, healthClue, opts?.prefer);

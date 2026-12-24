@@ -10,17 +10,20 @@ const confirmNames = z.boolean().default(false);
 
 export const loginSchema = z.object({ login: z.string().trim().min(1, "아이디를 입력해 주세요.").max(200), password: z.string().min(1, "비밀번호를 입력해 주세요.").max(200) });
 
+const coDisabilities = z.array(z.enum(DISABILITY_KEYS)).max(DISABILITY_KEYS.length);
+/** 욕구 관찰 문항의 답(0~3). 아직 답하지 않은 문항은 null, 하나도 답하지 않았으면 전체가 null */
+const needsAnswers = z.array(z.number().int().min(0).max(3).nullable()).length(NEED_ITEM_COUNT, "욕구 관찰 문항 수가 맞지 않습니다.").nullable();
+const allBlankToNull = <T extends (number | null)[] | null | undefined>(a: T) => (a && a.every((x) => x == null) ? null : a);
+
 const studentFields = z.object({
   alias: required(20, "별칭을"),
   /** 주장애 */
   disability: z.enum(DISABILITY_KEYS),
   /** 수반장애. 주장애와 같은 값과 겹친 값은 서버에서 뺀다. */
-  co_disabilities: z.array(z.enum(DISABILITY_KEYS)).max(DISABILITY_KEYS.length).default([]),
+  co_disabilities: coDisabilities.default([]),
   school_level: z.enum(keysOf(SCHOOL_LEVELS)),
   communication: z.enum(keysOf(COMMUNICATIONS)),
-  /** 욕구 관찰 문항의 답(0~3). 아직 답하지 않은 문항은 null, 하나도 답하지 않았으면 전체가 null */
-  needs_answers: z.array(z.number().int().min(0).max(3).nullable()).length(NEED_ITEM_COUNT, "욕구 관찰 문항 수가 맞지 않습니다.").nullable().default(null)
-    .transform((a) => (a && a.every((x) => x == null) ? null : a)),
+  needs_answers: needsAnswers.default(null).transform(allBlankToNull),
   /** 교사가 적은 학생의 특징(좋아하는 것, 힘들어하는 것, 잘 통하는 칭찬 등) */
   traits: text(300).default(""),
   confirmNames,
@@ -30,7 +33,12 @@ export const studentSchema = studentFields.transform((s) => ({ ...s, co_disabili
  * 학생 정보 수정. 수반장애를 보내지 않은 요청(예전 화면, 다른 호출자)이 기존 값을 지우지 않게, 칸이 없으면 undefined 로 둔다.
  * 서버가 기존 값을 읽어 새 주장애에 맞게 다시 정리한다.
  */
-export const studentUpdateSchema = studentFields.extend({ co_disabilities: z.array(z.enum(DISABILITY_KEYS)).max(DISABILITY_KEYS.length).optional() });
+export const studentUpdateSchema = studentFields.extend({
+  // 보내지 않은 칸은 undefined 로 두어 저장값을 지킨다. null·"" 을 보내면 비운다.
+  co_disabilities: coDisabilities.optional(),
+  needs_answers: needsAnswers.optional().transform(allBlankToNull),
+  traits: text(300).optional(),
+});
 
 export const analyzeSchema = z.object({
   student_id: z.uuid("학생을 선택해 주세요."),
@@ -67,6 +75,8 @@ const needGuidanceSchema = z.object({
   needs: z.array(z.enum(NEED_KEYS)).max(5),
   guidance: required(1000, "욕구를 반영한 지도 방법을"),
   personalized: z.boolean().default(false),
+  /** 교사가 지도 문장을 직접 고쳤는지. 예전 기록에는 없다. */
+  edited: z.boolean().default(false),
 });
 export type NeedGuidance = z.infer<typeof needGuidanceSchema>;
 const inferredFields = z.array(z.enum(INFERABLE_KEYS)).max(INFERABLE_KEYS.length);

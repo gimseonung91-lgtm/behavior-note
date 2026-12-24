@@ -822,3 +822,71 @@ describe("장애 조합 재검토 반영", () => {
     expect(chips.length).toBeLessThanOrEqual(4);
   });
 });
+
+describe("버그 재현: 교사가 고친 욕구 지도", () => {
+  it("교사가 고쳐 저장한 지도는 기록 상세에서도 '교사가 고친 지도'로 보인다", async () => {
+    await signUp();
+    await call("POST", "/api/students", { alias: "초록이", disability: "id", school_level: "middle", communication: "limited", needs_answers: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0] });
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다. 받아쓰기가 끝나자 스스로 나왔다.");
+    await click("AI로 ABC 정리하기");
+    await screen.findByLabelText("욕구를 반영한 지도 내용");
+    await fill("욕구를 반영한 지도 내용", "교사가 직접 다듬은 지도");
+    await click("확인하고 저장");
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    cleanup();
+    nav.params = { id: nav.push.mock.calls[0][0].split("/").pop() };
+    render(<RecordPage />);
+    expect(await screen.findByText("교사가 직접 다듬은 지도")).toBeTruthy();
+    expect(screen.getByText(/교사가 고친 지도/)).toBeTruthy();
+    expect(screen.queryByText(/이 상황에 맞춘 지도/)).toBeNull();
+  });
+});
+
+
+describe("코드 리뷰 재현 (편집기)", () => {
+  const freedom = [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 0, 0];
+  const profileStudent = async () => (await call("POST", "/api/students", { alias: "초록이", disability: "id", school_level: "middle", communication: "limited", needs_answers: freedom })).data.student.id as string;
+  it("2. 고쳐 저장한 욕구 지도는 다시 열어 기록을 고쳐도 지워지지 않는다", async () => {
+    await signUp();
+    const sid = await profileStudent();
+    const id = await addRecord(sid, { need_guidance: { needs: ["freedom"], guidance: "교사가 다듬은 지도", personalized: true, edited: true } });
+    nav.params = { id };
+    render(<RecordPage />);
+    await click("수정");
+    await fill(/^B 행동/, "공책을 두 번 덮음");
+    expect(screen.queryByText(/다시 분석하지 않으면 이 지도는 저장되지 않습니다/)).toBeNull();
+    await click("확인하고 저장");
+    await waitFor(async () => expect((await call("GET", `/api/records/${id}`)).data.record.behavior).toBe("공책을 두 번 덮음"));
+    expect((await call("GET", `/api/records/${id}`)).data.record.need_guidance).toMatchObject({ guidance: "교사가 다듬은 지도", edited: true });
+  });
+  it("4·6. 판단 보류에서 기능을 고르면 욕구 지도가 나오고, 다시 판단 보류로 바꾸면 사라진다", async () => {
+    await signUp();
+    await profileStudent();
+    render(<NewRecordPage />);
+    await fill(/무슨 일이 있었나요/, "받아쓰기를 하자 책상 밑으로 들어갔다");
+    await click("직접 작성하기");
+    await user.selectOptions(await screen.findByLabelText("추정되는 기능"), "escape");
+    const guide = await screen.findByLabelText<HTMLTextAreaElement>("욕구를 반영한 지도 내용");
+    expect(guide.value).toContain("고르게");
+    await fill("욕구를 반영한 지도 내용", "교사가 고친 지도");
+    await user.selectOptions(screen.getByLabelText("추정되는 기능"), "unclear");
+    expect(screen.queryByLabelText("욕구를 반영한 지도 내용")).toBeNull();
+  });
+  it("5. B 를 추론해 확인하지 않았으면 다시 분석할 때 그에 맞춘 횟수·강도를 교사 값처럼 보내지 않는다", async () => {
+    await signUp();
+    const id = await addRecord(await addStudent(), { inferred_fields: ["behavior"] });
+    nav.params = { id };
+    const requests: { context?: Record<string, unknown> }[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/api/analyze")) requests.push(JSON.parse(String(init?.body)));
+      return appFetch(input, init);
+    });
+    render(<RecordPage />);
+    await click("수정");
+    await click("수정 후 다시 분석하기");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].context).not.toHaveProperty("frequency");
+    expect(requests[0].context).not.toHaveProperty("intensity");
+  });
+});
